@@ -11,3 +11,4 @@ Makefile*
 configure*
 libtool
 run-tests.php
+.libs/
