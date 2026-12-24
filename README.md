@@ -83,8 +83,10 @@ In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
 - Parentheses and whitespace are supported.
 
 Validation is strict for scalar element types: `int` accepts only PHP ints,
-`float`/`double` accepts only PHP floats (not ints), `string` only strings,
-and `bool` only true/false.
+`float`/`double` accepts PHP floats and integers (integers pass through
+unchanged, including under `strict_types=1`), `string` only strings, and
+`bool` only true/false. `float[]` likewise accepts integer elements without
+converting them.
 
 Class names in expressions are resolved relative to the declaring class
 namespace first, then globally. PHP `use` import aliases cannot be seen from
