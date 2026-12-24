@@ -1,0 +1,14 @@
+build/
+modules/
+autom4te.cache/
+coverage/
+*.dep
+*.lo
+*.la
+*.a
+*.h
+config.*
+Makefile*
+configure*
+libtool
+run-tests.php
