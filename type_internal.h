@@ -19,6 +19,7 @@ ZEND_BEGIN_MODULE_GLOBALS(type)
     HashTable type_cache;   /* type expression string -> php_type_compiled* */
     HashTable prop_cache;   /* zend_property_info* -> php_prop_rule* */
     HashTable temp_props;   /* temporary zval address -> php_temp_prop* */
+    HashTable byref_args;   /* zend_reference* -> php_byref_arg* */
     bool caches_initialized;
     uint64_t cache_hits;
     uint64_t cache_misses;
@@ -61,7 +62,18 @@ typedef enum {
     PHP_TYPE_BUILTIN_NUMERIC,
     PHP_TYPE_BUILTIN_SELF,
     PHP_TYPE_BUILTIN_STATIC,
-    PHP_TYPE_BUILTIN_PARENT
+    PHP_TYPE_BUILTIN_PARENT,
+    PHP_TYPE_BUILTIN_LITERAL,
+    PHP_TYPE_BUILTIN_POSITIVE_INT,
+    PHP_TYPE_BUILTIN_NON_EMPTY_STRING,
+    PHP_TYPE_BUILTIN_CLASS_STRING,
+    PHP_TYPE_BUILTIN_NEGATIVE_INT,
+    PHP_TYPE_BUILTIN_POSITIVE_FLOAT,
+    PHP_TYPE_BUILTIN_NEGATIVE_FLOAT,
+    PHP_TYPE_BUILTIN_FINITE_FLOAT,
+    PHP_TYPE_BUILTIN_ARRAY_KEY_INT,
+    PHP_TYPE_BUILTIN_ARRAY_KEY_STRING,
+    PHP_TYPE_BUILTIN_NON_EMPTY_ARRAY
 } php_type_builtin;
 
 typedef struct _php_type_node php_type_node;
@@ -69,7 +81,7 @@ typedef struct _php_type_node php_type_node;
 struct _php_type_node {
     uint8_t kind;
     uint8_t builtin;
-    zend_string *name;          /* class name (lowercase) for NAMED class types */
+    zend_string *name;          /* class name (lowercase) or string literal value */
     php_type_node *child;       /* ARRAY element type */
     php_type_node **children;   /* UNION / INTERSECTION members */
     uint32_t count;
@@ -113,7 +125,20 @@ typedef struct {
     zend_property_info *prop_info;
     php_dim_key *path;
     uint32_t path_count;
+    zval snapshot;
+    bool has_snapshot;
 } php_temp_prop;
+
+typedef struct {
+    zend_execute_data *call;
+    zend_object *object;
+    zend_property_info *prop_info;
+    php_dim_key *path;
+    uint32_t path_count;
+    zval original;
+    bool has_original;
+    zval value;
+} php_byref_arg;
 
 typedef enum {
     PHP_TYPE_SIM_VALID = 0,
@@ -157,6 +182,12 @@ bool php_type_validate_zval(
     const zval *value,
     zend_class_entry *scope,
     php_validate_ctx *ctx);
+bool php_type_validate_zval_cast(
+    php_type_compiled *compiled,
+    const zval *value,
+    zend_class_entry *scope,
+    php_validate_ctx *ctx,
+    zval *converted);
 
 php_prop_rule *php_get_property_rule_miss(
     zend_property_info *prop_info,
@@ -196,6 +227,15 @@ void php_throw_property_reference_error_at(
  * ------------------------------------------------------------------------- */
 
 void php_temp_prop_dtor(zval *zv);
+void php_byref_arg_dtor(zval *zv);
+bool php_type_temp_capture_snapshot(php_temp_prop *temp);
+bool php_type_chain_targets_byref_arg(const zend_op *opline, zend_execute_data *execute_data);
+bool php_type_byref_prepare(
+    zend_execute_data *execute_data,
+    zval *slot,
+    php_temp_prop *temp);
+void php_type_byref_finalize_call(zend_execute_data *execute_data);
+void php_type_byref_cleanup_entered_call(zend_execute_data *execute_data);
 
 static inline php_temp_prop *php_temp_prop_find(const zval *var, zend_execute_data *frame)
 {
@@ -300,6 +340,23 @@ static inline bool php_type_property_has_slot(const zend_property_info *prop_inf
     return true;
 }
 
+static inline void php_type_unwrap_property_slot(
+    zend_object *object,
+    zend_property_info *prop_info)
+{
+    if (!object || !prop_info || !php_type_property_has_slot(prop_info)) {
+        return;
+    }
+    zval *slot = OBJ_PROP(object, prop_info->offset);
+    if (!Z_ISREF_P(slot)) {
+        return;
+    }
+    zval copy;
+    ZVAL_COPY_DEREF(&copy, slot);
+    zval_ptr_dtor(slot);
+    ZVAL_COPY_VALUE(slot, &copy);
+}
+
 bool php_type_prepare_property_work(
     zend_property_info *prop_info,
     php_temp_prop *temp,
@@ -340,6 +397,12 @@ php_type_sim_result php_type_simulate_dim_unary(
 /* -------------------------------------------------------------------------
  * Opcode support and handlers
  * ------------------------------------------------------------------------- */
+
+static inline bool php_type_call_sends_by_ref(zend_execute_data *execute_data)
+{
+    zend_execute_data *call = execute_data ? EX(call) : NULL;
+    return call && (ZEND_CALL_INFO(call) & ZEND_CALL_SEND_ARG_BY_REF) != 0;
+}
 
 static inline zval *php_type_op_zval(
     const zend_op *opline,
@@ -423,6 +486,16 @@ bool php_type_validate_property_assignment(
     zend_execute_data *execute_data,
     const zend_op *opline,
     zval *value);
+
+/* A user opcode handler that throws before the original handler runs must
+ * leave the opcode result slot initialized: ZEND_HANDLE_EXCEPTION destroys
+ * VAR/TMP results of the throwing opcode before unwinding. */
+static inline void php_type_undef_result(const zend_op *opline, zend_execute_data *execute_data)
+{
+    if (opline && (opline->result_type & (IS_VAR | IS_TMP_VAR))) {
+        ZVAL_UNDEF(EX_VAR(opline->result.var));
+    }
+}
 
 static inline zval *php_type_op_slot(
     const zend_op *opline,
