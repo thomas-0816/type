@@ -1,0 +1,265 @@
+#ifndef TYPE_INTERNAL_H
+#define TYPE_INTERNAL_H
+
+#include "php.h"
+#include "php_type.h"
+#include "ext/standard/info.h"
+#include "zend_attributes.h"
+#include "zend_exceptions.h"
+#include "zend_interfaces.h"
+#include "zend_observer.h"
+#include "zend_smart_str.h"
+#include "zend_vm_opcodes.h"
+
+/* -------------------------------------------------------------------------
+ * Module globals / caches
+ * ------------------------------------------------------------------------- */
+
+ZEND_BEGIN_MODULE_GLOBALS(type)
+    HashTable type_cache;   /* type expression string -> php_type_compiled* */
+    HashTable prop_cache;   /* zend_property_info* -> php_prop_rule* */
+    HashTable temp_props;   /* temporary zval address -> php_temp_prop* */
+    bool caches_initialized;
+    uint64_t cache_hits;
+    uint64_t cache_misses;
+    uint64_t prop_cache_hits;
+    uint64_t prop_cache_misses;
+ZEND_END_MODULE_GLOBALS(type)
+
+ZEND_EXTERN_MODULE_GLOBALS(type)
+#define TYPEG(v) ZEND_MODULE_GLOBALS_ACCESSOR(type, v)
+
+/* -------------------------------------------------------------------------
+ * Type AST
+ * ------------------------------------------------------------------------- */
+
+typedef enum {
+    PHP_TYPE_KIND_NAMED = 1,
+    PHP_TYPE_KIND_ARRAY,
+    PHP_TYPE_KIND_UNION,
+    PHP_TYPE_KIND_INTERSECTION
+} php_type_kind;
+
+typedef enum {
+    PHP_TYPE_BUILTIN_CLASS = 0,
+    PHP_TYPE_BUILTIN_INT,
+    PHP_TYPE_BUILTIN_FLOAT,
+    PHP_TYPE_BUILTIN_STRING,
+    PHP_TYPE_BUILTIN_BOOL,
+    PHP_TYPE_BUILTIN_TRUE,
+    PHP_TYPE_BUILTIN_FALSE,
+    PHP_TYPE_BUILTIN_NULL,
+    PHP_TYPE_BUILTIN_VOID,
+    PHP_TYPE_BUILTIN_NEVER,
+    PHP_TYPE_BUILTIN_ARRAY,
+    PHP_TYPE_BUILTIN_OBJECT,
+    PHP_TYPE_BUILTIN_CALLABLE,
+    PHP_TYPE_BUILTIN_ITERABLE,
+    PHP_TYPE_BUILTIN_MIXED,
+    PHP_TYPE_BUILTIN_RESOURCE,
+    PHP_TYPE_BUILTIN_SCALAR,
+    PHP_TYPE_BUILTIN_NUMERIC,
+    PHP_TYPE_BUILTIN_SELF,
+    PHP_TYPE_BUILTIN_STATIC,
+    PHP_TYPE_BUILTIN_PARENT
+} php_type_builtin;
+
+typedef struct _php_type_node php_type_node;
+
+struct _php_type_node {
+    uint8_t kind;
+    uint8_t builtin;
+    zend_string *name;          /* class name (lowercase) for NAMED class types */
+    php_type_node *child;       /* ARRAY element type */
+    php_type_node **children;   /* UNION / INTERSECTION members */
+    uint32_t count;
+};
+
+typedef struct {
+    zend_string *expr;
+    php_type_node *node;
+} php_type_compiled;
+
+typedef struct {
+    php_type_compiled *compiled;
+} php_prop_rule;
+
+/* -------------------------------------------------------------------------
+ * Runtime type validation state
+ * ------------------------------------------------------------------------- */
+
+typedef struct {
+    char path[256];
+    uint32_t path_len;
+    uint32_t leaf_depth;
+    bool has_leaf;
+    char leaf_type[128];
+} php_validate_ctx;
+
+/* -------------------------------------------------------------------------
+ * Temporary property-write tracking
+ * ------------------------------------------------------------------------- */
+
+typedef struct {
+    bool is_string;
+    bool is_append;
+    zend_long index;
+    zend_string *key;
+} php_dim_key;
+
+typedef struct {
+    zend_execute_data *frame;
+    zend_object *object;
+    zend_property_info *prop_info;
+    php_dim_key *path;
+    uint32_t path_count;
+} php_temp_prop;
+
+typedef enum {
+    PHP_TYPE_SIM_VALID = 0,
+    PHP_TYPE_SIM_INVALID,
+    PHP_TYPE_SIM_SKIP,
+    PHP_TYPE_SIM_ERROR
+} php_type_sim_result;
+
+/* -------------------------------------------------------------------------
+ * AST / parser / caches
+ * ------------------------------------------------------------------------- */
+
+void php_type_node_free(php_type_node *node);
+void php_type_compiled_dtor(zval *zv);
+void php_prop_rule_dtor(zval *zv);
+php_type_node *php_type_parse(zend_string *expr);
+php_type_compiled *php_type_get_compiled(zend_string *expr);
+
+/* -------------------------------------------------------------------------
+ * Validation and property rules
+ * ------------------------------------------------------------------------- */
+
+bool php_type_validate_zval(
+    php_type_compiled *compiled,
+    const zval *value,
+    zend_class_entry *scope,
+    php_validate_ctx *ctx);
+
+php_prop_rule *php_get_property_rule(zend_property_info *prop_info);
+void php_throw_property_type_error(
+    zend_property_info *prop_info,
+    php_type_compiled *compiled,
+    const zval *value,
+    php_validate_ctx *ctx);
+void php_throw_property_reference_error(
+    zend_property_info *prop_info,
+    php_type_compiled *compiled);
+void php_throw_property_reference_error_at(
+    zend_property_info *prop_info,
+    php_type_compiled *compiled,
+    php_temp_prop *temp);
+
+/* -------------------------------------------------------------------------
+ * Temporary property state and array helpers
+ * ------------------------------------------------------------------------- */
+
+void php_temp_prop_dtor(zval *zv);
+php_temp_prop *php_temp_prop_find(const zval *var, zend_execute_data *frame);
+void php_temp_prop_remove(const zval *var);
+void php_temp_prop_replace(
+    zend_execute_data *frame,
+    zval *result_var,
+    zend_object *object,
+    zend_property_info *prop_info,
+    php_temp_prop *source,
+    const php_dim_key *extra_key);
+bool php_temp_prop_has_append(const php_temp_prop *temp);
+bool php_extract_dim_key(zval *dim, php_dim_key *out);
+zval *php_array_find_dim(HashTable *ht, const php_dim_key *key);
+void php_array_assign_dim(HashTable *ht, const php_dim_key *key, zval *value);
+bool php_type_property_has_slot(const zend_property_info *prop_info);
+bool php_type_prepare_property_work(
+    zend_property_info *prop_info,
+    php_temp_prop *temp,
+    zval *work);
+HashTable *php_type_walk_create(zval *work, php_dim_key *keys, uint32_t count);
+
+/* -------------------------------------------------------------------------
+ * Operation simulation
+ * ------------------------------------------------------------------------- */
+
+php_type_sim_result php_type_simulate_dim_write(
+    zend_property_info *prop_info,
+    php_prop_rule *rule,
+    php_temp_prop *temp,
+    zval *new_value,
+    zval *dim,
+    php_validate_ctx *ctx);
+php_type_sim_result php_type_prepare_binary_result(
+    uint32_t opcode,
+    zval *lhs,
+    zval *rhs,
+    zval *out);
+php_type_sim_result php_type_simulate_dim_op(
+    zend_property_info *prop_info,
+    php_prop_rule *rule,
+    php_temp_prop *temp,
+    uint32_t opcode,
+    zval *rhs,
+    zval *dim,
+    php_validate_ctx *ctx);
+php_type_sim_result php_type_simulate_dim_unary(
+    zend_property_info *prop_info,
+    php_prop_rule *rule,
+    php_temp_prop *temp,
+    bool increment,
+    php_validate_ctx *ctx);
+
+/* -------------------------------------------------------------------------
+ * Opcode support and handlers
+ * ------------------------------------------------------------------------- */
+
+zval *php_type_op_zval(
+    const zend_op *opline,
+    uint8_t op_type,
+    znode_op node,
+    zend_execute_data *execute_data);
+zend_object *php_type_object_from_op(
+    const zend_op *opline,
+    zend_execute_data *execute_data);
+zend_string *php_type_property_name_from_op(
+    const zend_op *opline,
+    zend_execute_data *execute_data);
+zend_property_info *php_type_find_property_for_object(
+    zend_object *object,
+    zend_string *name);
+bool php_type_validate_property_assignment(
+    zend_execute_data *execute_data,
+    const zend_op *opline,
+    zval *value);
+zval *php_type_op_slot(
+    const zend_op *opline,
+    uint8_t op_type,
+    znode_op node,
+    zend_execute_data *execute_data);
+
+int php_type_op_assign_obj(zend_execute_data *execute_data);
+int php_type_op_assign_obj_ref(zend_execute_data *execute_data);
+int php_type_op_assign_obj_op(zend_execute_data *execute_data);
+int php_type_op_assign_dim(zend_execute_data *execute_data);
+int php_type_op_assign_dim_op(zend_execute_data *execute_data);
+int php_type_op_assign_ref(zend_execute_data *execute_data);
+int php_type_op_fetch_obj_w(zend_execute_data *execute_data);
+int php_type_op_fetch_dim_w(zend_execute_data *execute_data);
+int php_type_op_forbid_ref(zend_execute_data *execute_data);
+int php_type_op_array_element(zend_execute_data *execute_data);
+int php_type_op_fetch_obj_func_arg(zend_execute_data *execute_data);
+int php_type_op_fetch_dim_func_arg(zend_execute_data *execute_data);
+int php_type_op_unary(zend_execute_data *execute_data);
+int php_type_op_unary_obj(zend_execute_data *execute_data);
+int php_type_op_clear_slot(zend_execute_data *execute_data);
+
+/* -------------------------------------------------------------------------
+ * Function / method observer
+ * ------------------------------------------------------------------------- */
+
+zend_observer_fcall_handlers php_type_observer_init(zend_execute_data *execute_data);
+
+#endif
