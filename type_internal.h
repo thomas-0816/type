@@ -182,12 +182,6 @@ bool php_type_validate_zval(
     const zval *value,
     zend_class_entry *scope,
     php_validate_ctx *ctx);
-bool php_type_validate_zval_cast(
-    php_type_compiled *compiled,
-    const zval *value,
-    zend_class_entry *scope,
-    php_validate_ctx *ctx,
-    zval *converted);
 
 php_prop_rule *php_get_property_rule_miss(
     zend_property_info *prop_info,
