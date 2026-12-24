@@ -1,5 +1,7 @@
 <?php
 
+// Usage: php -d extension=modules/type.so test.php
+
 class Test {
     #[Type('int[] | string[]')]
     public array $foo;
@@ -37,5 +39,6 @@ for ($i = 0; $i < 1000; $i++) {
 $ref = 42;
 $test = new Test();
 $test->foo = [1,1,2, 1, $ref];
-$test->baz = ['asd' => 1.1];
+sort($test->foo);
+$test->baz = [1.1];
 var_dump($test);

@@ -15,6 +15,7 @@ validated when properties are written, when functions/methods are called
 phpize
 ./configure --enable-type
 make
+NO_INTERACTION=1 TEST_PHP_ARGS="--show-diff --show-clean -q" make test
 php -d extension=modules/type.so example.php
 ```
 
@@ -60,8 +61,16 @@ In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
 ## Type expression syntax
 
 - Primitives/aliases: `int`, `integer`, `float`, `double`, `string`, `bool`,
-  `boolean`, `array`, `object`, `callable`, `iterable`, `mixed`, `null`,
-  `true`, `false`, `void`, `never`, `resource`, `scalar`, `numeric`
+  `boolean`, `array`, `non-empty-array` (array with at least one element),
+  `array-key-int` (non-packed array with integer-only keys),
+  `array-key-string` (array with string-only keys; empty array
+  allowed), `object`,
+  `callable`, `iterable`, `mixed`, `null`, `true`, `false`, `void`, `never`,
+  `resource`, `scalar`, `numeric`, `positive-int`,
+  `negative-int`, `positive-float`, `negative-float`, `finite-float` (float
+  excluding `INF`, `-INF`, and `NAN`), `non-empty-string`,
+  `class-string` (string naming an existing class, interface, trait,
+  or enum)
 - Classes/interfaces: `Foo`, `\App\Foo`, `self`, `static`, `parent`
 - Lists: `T[]`; nested lists: `T[][]`, etc. Every `T[]` requires a PHP list
   (sequential integer keys `0..n-1` in order), not an associative array.
@@ -69,6 +78,8 @@ In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
 - Unions: `A | B`
 - Intersections: `A & B`
 - Nullable shorthand: `?T` (equivalent to `T | null`)
+- String literals: `"asc"`, `"desc"` (exact case-sensitive match), usable in
+  unions such as `"asc" | "desc"`; single quotes are also accepted.
 - Parentheses and whitespace are supported.
 
 Validation is strict for scalar element types: `int` accepts only PHP ints,
@@ -110,16 +121,38 @@ $test->foo = [1, 1, 2, 1, &$ref];
 // TypeError: Cannot assign reference to property Test::$foo of type int[] | string[] (at [4])
 ```
 
-The following attempts to create or pass a reference to a typed property are
-also rejected with a `TypeError`:
+The following attempts to create a reference to a typed property are also
+rejected with a `TypeError`:
 
 - Aliasing a property or its element (`$ref =& $test->foo`, `$ref =& $test->foo[0]`)
 - Assigning a property by reference (`$test->foo =& $ref`, `$test->foo[] =& $ref`)
 - Storing a property or element reference in an array literal (`$arr = [&$test->foo]`)
-- Passing a property or element by reference to a function (`sort($test->foo)`,
-  dynamic by-reference calls, `call_user_func_array(..., [&$test->foo])`)
+- Passing a property or element by reference via an array
+  (`call_user_func_array(..., [&$test->foo])`)
 - Iterating by reference (`foreach ($test->foo as &$v)`)
 - Returning a typed property or by-reference typed values
+
+### By-reference function arguments
+
+Direct by-reference calls on typed properties are supported, including
+`sort($test->foo)`, user functions and methods with `&$param` parameters, and
+dynamic calls:
+
+```php
+$test->foo = [3, 1, 2];
+sort($test->foo);              // ok, $test->foo is now [1, 2, 3]
+```
+
+The argument is passed as a detached copy. When the call returns, the updated
+value is validated and written back to the property. If the function changes
+it to an invalid value, a `TypeError` is thrown and the property keeps its
+original value. A reference that escapes the call (for example by storing it
+in a global) only aliases the detached copy and can never bypass property
+validation.
+
+Calling a function that takes a by-reference argument through
+`call_user_func_array(..., [&$test->foo])` still rejects creating the reference
+in the array.
 
 ### Known limitations / bypasses
 
@@ -161,3 +194,6 @@ var_dump(type_cache_stats());
 
 `pending_property_paths` tracks temporary write-chain paths for indirect
 `$obj->prop[...]` writes and should normally be `0` after a statement.
+
+`type_cache_clear()` empties the parsed type cache and the dependent property
+rule cache.
