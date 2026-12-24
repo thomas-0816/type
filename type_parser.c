@@ -26,7 +26,7 @@ static void php_type_parse_error(php_type_parser *parser, const char *message)
     }
 }
 
-static void php_type_skip_ws(php_type_parser *parser)
+static inline void php_type_skip_ws(php_type_parser *parser)
 {
     while (parser->p < parser->end &&
            (*parser->p == ' ' || *parser->p == '\t' || *parser->p == '\n' || *parser->p == '\r')) {
@@ -34,14 +34,14 @@ static void php_type_skip_ws(php_type_parser *parser)
     }
 }
 
-static php_type_node *php_type_node_new(uint8_t kind)
+static inline php_type_node *php_type_node_new(uint8_t kind)
 {
     php_type_node *node = ecalloc(1, sizeof(php_type_node));
     node->kind = kind;
     return node;
 }
 
-static php_type_node *php_type_union_with_null(php_type_node *inner)
+static inline php_type_node *php_type_union_with_null(php_type_node *inner)
 {
     php_type_node *null_node = php_type_node_new(PHP_TYPE_KIND_NAMED);
     null_node->builtin = PHP_TYPE_BUILTIN_NULL;
@@ -191,7 +191,7 @@ static php_type_node *php_type_parse_postfix(php_type_parser *parser)
     return node;
 }
 
-static php_type_node *php_type_make_intersection(php_type_node *left, php_type_node *right)
+static inline php_type_node *php_type_make_intersection(php_type_node *left, php_type_node *right)
 {
     if (left->kind == PHP_TYPE_KIND_INTERSECTION) {
         left->children = safe_erealloc(left->children,
@@ -232,7 +232,7 @@ static php_type_node *php_type_parse_intersection(php_type_parser *parser)
     return node;
 }
 
-static php_type_node *php_type_make_union(php_type_node *left, php_type_node *right)
+static inline php_type_node *php_type_make_union(php_type_node *left, php_type_node *right)
 {
     if (left->kind == PHP_TYPE_KIND_UNION) {
         left->children = safe_erealloc(left->children,

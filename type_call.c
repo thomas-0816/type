@@ -6,7 +6,7 @@
  * Function / method observer
  * ------------------------------------------------------------------------- */
 
-static int php_type_find_parameter_index(zend_function *func, zend_string *name)
+static inline int php_type_find_parameter_index(zend_function *func, zend_string *name)
 {
     for (uint32_t i = 0; i < func->common.num_args; i++) {
         zend_arg_info *arg_info = &func->common.arg_info[i];
@@ -51,7 +51,7 @@ static void php_type_throw_argument_error(
     }
 }
 
-static bool php_type_validate_argument_zval(
+static inline bool php_type_validate_argument_zval(
     zend_function *func,
     zend_execute_data *execute_data,
     zend_string *function_name,
@@ -80,7 +80,7 @@ static bool php_type_validate_argument_zval(
     return false;
 }
 
-static bool php_type_validate_argument_from_attr(
+static inline bool php_type_validate_argument_from_attr(
     zend_function *func,
     zend_execute_data *execute_data,
     zend_string *function_name,
@@ -289,7 +289,7 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
     }
 }
 
-static void php_type_observer_begin(zend_execute_data *execute_data)
+static inline void php_type_observer_begin(zend_execute_data *execute_data)
 {
     if (!TYPEG(caches_initialized)) {
         return;
@@ -297,7 +297,7 @@ static void php_type_observer_begin(zend_execute_data *execute_data)
     php_type_validate_call_arguments(execute_data);
 }
 
-static void php_type_observer_end(zend_execute_data *execute_data, zval *retval)
+static inline void php_type_observer_end(zend_execute_data *execute_data, zval *retval)
 {
     if (!TYPEG(caches_initialized)) {
         return;

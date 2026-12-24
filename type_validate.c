@@ -7,13 +7,13 @@
  * ------------------------------------------------------------------------- */
 
 
-static void php_validate_ctx_init(php_validate_ctx *ctx)
+static inline void php_validate_ctx_init(php_validate_ctx *ctx)
 {
     memset(ctx, 0, sizeof(*ctx));
     ctx->path[0] = '\0';
 }
 
-static void php_validate_ctx_set_leaf(php_validate_ctx *ctx, const zval *value, uint32_t depth)
+static inline void php_validate_ctx_set_leaf(php_validate_ctx *ctx, const zval *value, uint32_t depth)
 {
     if (!ctx->has_leaf || depth >= ctx->leaf_depth) {
         const char *name = Z_TYPE_P(value) == IS_REFERENCE
@@ -28,7 +28,7 @@ static void php_validate_ctx_set_leaf(php_validate_ctx *ctx, const zval *value, 
     }
 }
 
-static void php_validate_ctx_set_leaf_name(php_validate_ctx *ctx, const char *name, uint32_t depth)
+static inline void php_validate_ctx_set_leaf_name(php_validate_ctx *ctx, const char *name, uint32_t depth)
 {
     if (!ctx->has_leaf || depth >= ctx->leaf_depth) {
         ctx->has_leaf = true;
@@ -37,7 +37,7 @@ static void php_validate_ctx_set_leaf_name(php_validate_ctx *ctx, const char *na
     }
 }
 
-static void php_validate_path_append_key(php_validate_ctx *ctx, zend_ulong index, zend_string *key)
+static inline void php_validate_path_append_key(php_validate_ctx *ctx, zend_ulong index, zend_string *key)
 {
     char part[96];
     int len;

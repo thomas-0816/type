@@ -6,7 +6,7 @@
  * Property rules
  * ------------------------------------------------------------------------- */
 
-static const char *php_property_name(const zend_property_info *prop_info, char *buf, size_t buf_size)
+static inline const char *php_property_name(const zend_property_info *prop_info, char *buf, size_t buf_size)
 {
     const char *name = ZSTR_VAL(prop_info->name);
     size_t len = ZSTR_LEN(prop_info->name);
@@ -24,20 +24,13 @@ static const char *php_property_name(const zend_property_info *prop_info, char *
     return buf;
 }
 
-php_prop_rule *php_get_property_rule(zend_property_info *prop_info)
+php_prop_rule *php_get_property_rule_miss(
+    zend_property_info *prop_info,
+    zend_ulong key)
 {
-    if (!TYPEG(caches_initialized) || !prop_info || !prop_info->attributes) {
-        return NULL;
-    }
-
-    zend_ulong key = (zend_ulong)(uintptr_t)prop_info;
-    php_prop_rule *rule = zend_hash_index_find_ptr(&TYPEG(prop_cache), key);
-    if (rule) {
-        TYPEG(prop_cache_hits)++;
-        return rule;
-    }
     TYPEG(prop_cache_misses)++;
 
+    php_prop_rule *rule;
     zend_attribute *attr = zend_get_attribute_str(prop_info->attributes, "type", sizeof("type") - 1);
     if (!attr) {
         return NULL;

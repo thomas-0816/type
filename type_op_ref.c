@@ -2,7 +2,7 @@
 
 /* Opcode handlers rejecting reference creation/escape. */
 
-static bool php_type_reject_tracked_reference(zval *slot, zend_execute_data *frame)
+static inline bool php_type_reject_tracked_reference(zval *slot, zend_execute_data *frame)
 {
     php_temp_prop *temp = php_temp_prop_find(slot, frame);
     if (!temp) {
@@ -17,13 +17,13 @@ static bool php_type_reject_tracked_reference(zval *slot, zend_execute_data *fra
     return true;
 }
 
-static bool php_type_call_sends_by_ref(zend_execute_data *execute_data)
+static inline bool php_type_call_sends_by_ref(zend_execute_data *execute_data)
 {
     zend_execute_data *call = EX(call);
     return call && (ZEND_CALL_INFO(call) & ZEND_CALL_SEND_ARG_BY_REF) != 0;
 }
 
-static void php_type_skipped_result_null(const zend_op *opline, zend_execute_data *execute_data)
+static inline void php_type_skipped_result_null(const zend_op *opline, zend_execute_data *execute_data)
 {
     if (opline->result_type != IS_UNUSED) {
         ZVAL_NULL(EX_VAR(opline->result.var));

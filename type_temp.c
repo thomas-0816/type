@@ -6,7 +6,7 @@
  * Property write opcode handlers
  * ------------------------------------------------------------------------- */
 
-static void php_temp_prop_free(php_temp_prop *temp)
+static inline void php_temp_prop_free(php_temp_prop *temp)
 {
     if (!temp) {
         return;
@@ -28,25 +28,6 @@ static void php_temp_prop_free(php_temp_prop *temp)
 void php_temp_prop_dtor(zval *zv)
 {
     php_temp_prop_free(Z_PTR_P(zv));
-}
-
-static zend_ulong php_temp_var_key(const zval *var)
-{
-    return (zend_ulong)(uintptr_t)var;
-}
-
-php_temp_prop *php_temp_prop_find(const zval *var, zend_execute_data *frame)
-{
-    php_temp_prop *temp = zend_hash_index_find_ptr(&TYPEG(temp_props), php_temp_var_key(var));
-    if (temp && temp->frame != frame) {
-        return NULL;
-    }
-    return temp;
-}
-
-void php_temp_prop_remove(const zval *var)
-{
-    zend_hash_index_del(&TYPEG(temp_props), php_temp_var_key(var));
 }
 
 void php_temp_prop_replace(
@@ -88,70 +69,8 @@ void php_temp_prop_replace(
     }
 
     php_temp_prop_remove(result_var);
-    zend_hash_index_add_ptr(&TYPEG(temp_props), php_temp_var_key(result_var), temp);
-}
-
-bool php_extract_dim_key(zval *dim, php_dim_key *out)
-{
-    if (!dim) {
-        return false;
-    }
-    while (Z_ISREF_P(dim)) {
-        dim = Z_REFVAL_P(dim);
-    }
-
-    memset(out, 0, sizeof(*out));
-    if (Z_TYPE_P(dim) == IS_LONG) {
-        out->is_string = false;
-        out->index = Z_LVAL_P(dim);
-        return true;
-    }
-    if (Z_TYPE_P(dim) == IS_STRING) {
-        out->is_string = true;
-        out->key = Z_STR_P(dim);
-        return true;
-    }
-    return false;
-}
-
-zval *php_array_find_dim(HashTable *ht, const php_dim_key *key)
-{
-    if (key->is_string) {
-        return zend_symtable_find(ht, key->key);
-    }
-    return zend_hash_index_find(ht, (zend_ulong)key->index);
-}
-
-void php_array_assign_dim(HashTable *ht, const php_dim_key *key, zval *value)
-{
-    zval copy;
-    ZVAL_COPY_DEREF(&copy, value);
-    zval *result;
-
-    if (!key) {
-        result = zend_hash_next_index_insert(ht, &copy);
-    } else if (key->is_string) {
-        result = zend_symtable_update(ht, key->key, &copy);
-    } else {
-        result = zend_hash_index_update(ht, (zend_ulong)key->index, &copy);
-    }
-
-    if (!result) {
-        zval_ptr_dtor(&copy);
-    }
-}
-
-bool php_temp_prop_has_append(const php_temp_prop *temp)
-{
-    if (!temp) {
-        return false;
-    }
-    for (uint32_t i = 0; i < temp->path_count; i++) {
-        if (temp->path[i].is_append) {
-            return true;
-        }
-    }
-    return false;
+    zend_hash_index_add_ptr(&TYPEG(temp_props),
+        (zend_ulong)(uintptr_t)result_var, temp);
 }
 
 typedef struct {
@@ -200,23 +119,6 @@ static bool php_type_deep_copy(zval *dst, const zval *src, php_copy_ctx *cc, uin
     }
 
     ZVAL_COPY_DEREF(dst, (zval *)src);
-    return true;
-}
-
-bool php_type_property_has_slot(const zend_property_info *prop_info)
-{
-    if (!prop_info) {
-        return false;
-    }
-    if (prop_info->flags & ZEND_ACC_VIRTUAL) {
-        return false;
-    }
-    if (prop_info->hooks != NULL) {
-        return false;
-    }
-    if (prop_info->offset == ZEND_VIRTUAL_PROPERTY_OFFSET) {
-        return false;
-    }
     return true;
 }
 

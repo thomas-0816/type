@@ -44,7 +44,7 @@ php_type_sim_result php_type_simulate_dim_write(
     return EG(exception) ? PHP_TYPE_SIM_ERROR : PHP_TYPE_SIM_INVALID;
 }
 
-static zend_result php_type_apply_binary(uint32_t opcode, zval *result, zval *op1, zval *op2)
+static inline zend_result php_type_apply_binary(uint32_t opcode, zval *result, zval *op1, zval *op2)
 {
     switch (opcode) {
         case ZEND_ADD: return add_function(result, op1, op2);
@@ -63,7 +63,7 @@ static zend_result php_type_apply_binary(uint32_t opcode, zval *result, zval *op
     }
 }
 
-static bool php_type_binary_supported(uint32_t opcode, const zval *op1, const zval *op2)
+static inline bool php_type_binary_supported(uint32_t opcode, const zval *op1, const zval *op2)
 {
     uint8_t t1 = Z_TYPE_P(op1);
     uint8_t t2 = Z_TYPE_P(op2);
