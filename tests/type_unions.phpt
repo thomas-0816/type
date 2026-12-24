@@ -61,8 +61,8 @@ expect_valid($floatBool, 'float|bool accepts float', 1.5);
 expect_valid($floatBool, 'float|bool accepts negative float', -0.5);
 expect_valid($floatBool, 'float|bool accepts true', true);
 expect_valid($floatBool, 'float|bool accepts false', false);
-expect_invalid($floatBool, 'float|bool rejects int', 1);
-expect_invalid($floatBool, 'float|bool rejects zero', 0);
+expect_valid($floatBool, 'float|bool accepts int', 1);
+expect_valid($floatBool, 'float|bool accepts zero', 0);
 expect_invalid($floatBool, 'float|bool rejects string', '1.5');
 expect_invalid($floatBool, 'float|bool rejects null', null);
 expect_invalid($floatBool, 'float|bool rejects array', []);
@@ -125,8 +125,8 @@ valid ok: float|bool accepts float
 valid ok: float|bool accepts negative float
 valid ok: float|bool accepts true
 valid ok: float|bool accepts false
-invalid ok: float|bool rejects int
-invalid ok: float|bool rejects zero
+valid ok: float|bool accepts int
+valid ok: float|bool accepts zero
 invalid ok: float|bool rejects string
 invalid ok: float|bool rejects null
 invalid ok: float|bool rejects array

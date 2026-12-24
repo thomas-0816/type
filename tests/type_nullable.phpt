@@ -64,7 +64,7 @@ expect_valid($float, '?float accepts null', null);
 expect_valid($float, '?float accepts float', 1.5);
 expect_valid($float, '?float accepts zero float', 0.0);
 expect_valid($float, '?float accepts INF', INF);
-expect_invalid($float, '?float rejects int', 1);
+expect_valid($float, '?float accepts int', 1);
 expect_invalid($float, '?float rejects string', '1.5');
 expect_invalid($float, '?float rejects bool', true);
 expect_invalid($float, '?float rejects array', []);
@@ -131,7 +131,7 @@ valid ok: ?float accepts null
 valid ok: ?float accepts float
 valid ok: ?float accepts zero float
 valid ok: ?float accepts INF
-invalid ok: ?float rejects int
+valid ok: ?float accepts int
 invalid ok: ?float rejects string
 invalid ok: ?float rejects bool
 invalid ok: ?float rejects array

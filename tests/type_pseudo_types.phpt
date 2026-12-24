@@ -89,7 +89,9 @@ expect_invalid($positiveFloat, 'positive-float rejects 0.0', 0.0);
 expect_invalid($positiveFloat, 'positive-float rejects -0.5', -0.5);
 expect_invalid($positiveFloat, 'positive-float rejects -INF', -INF);
 expect_invalid($positiveFloat, 'positive-float rejects NAN', NAN);
-expect_invalid($positiveFloat, 'positive-float rejects int', 1);
+expect_valid($positiveFloat, 'positive-float accepts int', 1);
+expect_invalid($positiveFloat, 'positive-float rejects zero int', 0);
+expect_invalid($positiveFloat, 'positive-float rejects negative int', -1);
 expect_invalid($positiveFloat, 'positive-float rejects numeric string', '1.5');
 expect_invalid($positiveFloat, 'positive-float rejects true', true);
 expect_invalid($positiveFloat, 'positive-float rejects false', false);
@@ -106,7 +108,9 @@ expect_invalid($negativeFloat, 'negative-float rejects 0.0', 0.0);
 expect_invalid($negativeFloat, 'negative-float rejects 0.5', 0.5);
 expect_invalid($negativeFloat, 'negative-float rejects INF', INF);
 expect_invalid($negativeFloat, 'negative-float rejects NAN', NAN);
-expect_invalid($negativeFloat, 'negative-float rejects int', -1);
+expect_valid($negativeFloat, 'negative-float accepts int', -1);
+expect_invalid($negativeFloat, 'negative-float rejects zero int', 0);
+expect_invalid($negativeFloat, 'negative-float rejects positive int', 1);
 expect_invalid($negativeFloat, 'negative-float rejects numeric string', '-1.5');
 expect_invalid($negativeFloat, 'negative-float rejects true', true);
 expect_invalid($negativeFloat, 'negative-float rejects false', false);
@@ -123,7 +127,9 @@ expect_valid($finiteFloat, 'finite-float accepts -PHP_FLOAT_MAX', -PHP_FLOAT_MAX
 expect_invalid($finiteFloat, 'finite-float rejects INF', INF);
 expect_invalid($finiteFloat, 'finite-float rejects -INF', -INF);
 expect_invalid($finiteFloat, 'finite-float rejects NAN', NAN);
-expect_invalid($finiteFloat, 'finite-float rejects int', 1);
+expect_valid($finiteFloat, 'finite-float accepts int', 1);
+expect_valid($finiteFloat, 'finite-float accepts zero int', 0);
+expect_valid($finiteFloat, 'finite-float accepts negative int', -1);
 expect_invalid($finiteFloat, 'finite-float rejects numeric string', '1.5');
 expect_invalid($finiteFloat, 'finite-float rejects true', true);
 expect_invalid($finiteFloat, 'finite-float rejects false', false);
@@ -232,8 +238,8 @@ expect_valid($double, 'double accepts negative float', -0.5);
 expect_valid($double, 'double accepts zero float', 0.0);
 expect_valid($double, 'double accepts INF', INF);
 expect_valid($double, 'double accepts NAN', NAN);
-expect_invalid($double, 'double rejects int', 1);
-expect_invalid($double, 'double rejects zero int', 0);
+expect_valid($double, 'double accepts int', 1);
+expect_valid($double, 'double accepts zero int', 0);
 expect_invalid($double, 'double rejects numeric string', '1.5');
 expect_invalid($double, 'double rejects true', true);
 expect_invalid($double, 'double rejects null', null);
@@ -338,7 +344,9 @@ invalid ok: positive-float rejects 0.0
 invalid ok: positive-float rejects -0.5
 invalid ok: positive-float rejects -INF
 invalid ok: positive-float rejects NAN
-invalid ok: positive-float rejects int
+valid ok: positive-float accepts int
+invalid ok: positive-float rejects zero int
+invalid ok: positive-float rejects negative int
 invalid ok: positive-float rejects numeric string
 invalid ok: positive-float rejects true
 invalid ok: positive-float rejects false
@@ -353,7 +361,9 @@ invalid ok: negative-float rejects 0.0
 invalid ok: negative-float rejects 0.5
 invalid ok: negative-float rejects INF
 invalid ok: negative-float rejects NAN
-invalid ok: negative-float rejects int
+valid ok: negative-float accepts int
+invalid ok: negative-float rejects zero int
+invalid ok: negative-float rejects positive int
 invalid ok: negative-float rejects numeric string
 invalid ok: negative-float rejects true
 invalid ok: negative-float rejects false
@@ -368,7 +378,9 @@ valid ok: finite-float accepts -PHP_FLOAT_MAX
 invalid ok: finite-float rejects INF
 invalid ok: finite-float rejects -INF
 invalid ok: finite-float rejects NAN
-invalid ok: finite-float rejects int
+valid ok: finite-float accepts int
+valid ok: finite-float accepts zero int
+valid ok: finite-float accepts negative int
 invalid ok: finite-float rejects numeric string
 invalid ok: finite-float rejects true
 invalid ok: finite-float rejects false
@@ -461,8 +473,8 @@ valid ok: double accepts negative float
 valid ok: double accepts zero float
 valid ok: double accepts INF
 valid ok: double accepts NAN
-invalid ok: double rejects int
-invalid ok: double rejects zero int
+valid ok: double accepts int
+valid ok: double accepts zero int
 invalid ok: double rejects numeric string
 invalid ok: double rejects true
 invalid ok: double rejects null

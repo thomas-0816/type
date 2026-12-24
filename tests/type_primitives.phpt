@@ -62,8 +62,9 @@ expect_valid($float, 'float zero', 0.0);
 expect_valid($float, 'float negative', -2.25);
 expect_valid($float, 'float INF', INF);
 expect_valid($float, 'float NAN', NAN);
-expect_invalid($float, 'float rejects int', 1);
-expect_invalid($float, 'float rejects zero int', 0);
+expect_valid($float, 'float accepts int', 1);
+expect_valid($float, 'float accepts zero int', 0);
+expect_valid($float, 'float accepts negative int', -2);
 expect_invalid($float, 'float rejects numeric string', '1.5');
 expect_invalid($float, 'float rejects bool', true);
 expect_invalid($float, 'float rejects null', null);
@@ -73,7 +74,8 @@ expect_invalid($float, 'float rejects object', new stdClass);
 $double = new DoubleProp;
 expect_valid($double, 'double alias float', 3.25);
 expect_valid($double, 'double alias negative', -0.5);
-expect_invalid($double, 'double alias rejects int', 3);
+expect_valid($double, 'double alias accepts int', 3);
+expect_valid($double, 'double alias accepts zero int', 0);
 expect_invalid($double, 'double alias rejects string', '3.25');
 expect_invalid($double, 'double alias rejects null', null);
 
@@ -161,8 +163,9 @@ valid ok: float zero
 valid ok: float negative
 valid ok: float INF
 valid ok: float NAN
-invalid ok: float rejects int
-invalid ok: float rejects zero int
+valid ok: float accepts int
+valid ok: float accepts zero int
+valid ok: float accepts negative int
 invalid ok: float rejects numeric string
 invalid ok: float rejects bool
 invalid ok: float rejects null
@@ -170,7 +173,8 @@ invalid ok: float rejects array
 invalid ok: float rejects object
 valid ok: double alias float
 valid ok: double alias negative
-invalid ok: double alias rejects int
+valid ok: double alias accepts int
+valid ok: double alias accepts zero int
 invalid ok: double alias rejects string
 invalid ok: double alias rejects null
 valid ok: string empty

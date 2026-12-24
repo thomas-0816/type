@@ -100,7 +100,7 @@ expect_invalid_call('Type positional attrs rejects second argument', fn () => po
 expect_valid_call('parameter Type accepts int list and float', fn () => parameter_attrs([1, 2], 1.5));
 expect_valid_call('parameter Type accepts string list and zero float', fn () => parameter_attrs(['a'], 0.0));
 expect_invalid_call('parameter Type rejects mixed list', fn () => parameter_attrs([1, 'a'], 1.5));
-expect_invalid_call('parameter Type rejects int for strict float', fn () => parameter_attrs([1], 1));
+expect_valid_call('parameter Type accepts int for float', fn () => parameter_attrs([1], 1));
 expect_invalid_call('parameter Type rejects scalar list arg', fn () => parameter_attrs('not-array', 1.5));
 
 expect_valid_call('parameter Type default arg is accepted', fn () => param_default());
@@ -139,7 +139,7 @@ invalid ok: Type positional attrs rejects second argument
 valid ok: parameter Type accepts int list and float
 valid ok: parameter Type accepts string list and zero float
 invalid ok: parameter Type rejects mixed list
-invalid ok: parameter Type rejects int for strict float
+valid ok: parameter Type accepts int for float
 invalid ok: parameter Type rejects scalar list arg
 valid ok: parameter Type default arg is accepted
 valid ok: parameter Type explicit valid arg
