@@ -2,13 +2,14 @@
 
 /** @generate-class-entries */
 
-
+#[Attribute()]
 class Type
 {
     public function __construct(mixed ...$types) {}
 }
 
 
+#[Attribute()]
 class TypeReturn
 {
     public function __construct(mixed ...$types) {}
