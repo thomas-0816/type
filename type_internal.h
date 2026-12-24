@@ -130,7 +130,23 @@ void php_type_node_free(php_type_node *node);
 void php_type_compiled_dtor(zval *zv);
 void php_prop_rule_dtor(zval *zv);
 php_type_node *php_type_parse(zend_string *expr);
-php_type_compiled *php_type_get_compiled(zend_string *expr);
+php_type_compiled *php_type_get_compiled_miss(zend_string *expr);
+
+static inline php_type_compiled *php_type_get_compiled(zend_string *expr)
+{
+    if (!TYPEG(caches_initialized)) {
+        return NULL;
+    }
+
+    php_type_compiled *compiled = zend_hash_str_find_ptr(&TYPEG(type_cache),
+        ZSTR_VAL(expr), ZSTR_LEN(expr));
+    if (compiled) {
+        TYPEG(cache_hits)++;
+        return compiled;
+    }
+
+    return php_type_get_compiled_miss(expr);
+}
 
 /* -------------------------------------------------------------------------
  * Validation and property rules
@@ -142,7 +158,26 @@ bool php_type_validate_zval(
     zend_class_entry *scope,
     php_validate_ctx *ctx);
 
-php_prop_rule *php_get_property_rule(zend_property_info *prop_info);
+php_prop_rule *php_get_property_rule_miss(
+    zend_property_info *prop_info,
+    zend_ulong key);
+
+static inline php_prop_rule *php_get_property_rule(zend_property_info *prop_info)
+{
+    if (!TYPEG(caches_initialized) || !prop_info || !prop_info->attributes) {
+        return NULL;
+    }
+
+    zend_ulong key = (zend_ulong)(uintptr_t)prop_info;
+    php_prop_rule *rule = zend_hash_index_find_ptr(&TYPEG(prop_cache), key);
+    if (rule) {
+        TYPEG(prop_cache_hits)++;
+        return rule;
+    }
+
+    return php_get_property_rule_miss(prop_info, key);
+}
+
 void php_throw_property_type_error(
     zend_property_info *prop_info,
     php_type_compiled *compiled,
@@ -161,8 +196,22 @@ void php_throw_property_reference_error_at(
  * ------------------------------------------------------------------------- */
 
 void php_temp_prop_dtor(zval *zv);
-php_temp_prop *php_temp_prop_find(const zval *var, zend_execute_data *frame);
-void php_temp_prop_remove(const zval *var);
+
+static inline php_temp_prop *php_temp_prop_find(const zval *var, zend_execute_data *frame)
+{
+    php_temp_prop *temp = zend_hash_index_find_ptr(&TYPEG(temp_props),
+        (zend_ulong)(uintptr_t)var);
+    if (temp && temp->frame != frame) {
+        return NULL;
+    }
+    return temp;
+}
+
+static inline void php_temp_prop_remove(const zval *var)
+{
+    zend_hash_index_del(&TYPEG(temp_props), (zend_ulong)(uintptr_t)var);
+}
+
 void php_temp_prop_replace(
     zend_execute_data *frame,
     zval *result_var,
@@ -170,11 +219,87 @@ void php_temp_prop_replace(
     zend_property_info *prop_info,
     php_temp_prop *source,
     const php_dim_key *extra_key);
-bool php_temp_prop_has_append(const php_temp_prop *temp);
-bool php_extract_dim_key(zval *dim, php_dim_key *out);
-zval *php_array_find_dim(HashTable *ht, const php_dim_key *key);
-void php_array_assign_dim(HashTable *ht, const php_dim_key *key, zval *value);
-bool php_type_property_has_slot(const zend_property_info *prop_info);
+
+static inline bool php_temp_prop_has_append(const php_temp_prop *temp)
+{
+    if (!temp) {
+        return false;
+    }
+    for (uint32_t i = 0; i < temp->path_count; i++) {
+        if (temp->path[i].is_append) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static inline bool php_extract_dim_key(zval *dim, php_dim_key *out)
+{
+    if (!dim) {
+        return false;
+    }
+    while (Z_ISREF_P(dim)) {
+        dim = Z_REFVAL_P(dim);
+    }
+
+    memset(out, 0, sizeof(*out));
+    if (Z_TYPE_P(dim) == IS_LONG) {
+        out->is_string = false;
+        out->index = Z_LVAL_P(dim);
+        return true;
+    }
+    if (Z_TYPE_P(dim) == IS_STRING) {
+        out->is_string = true;
+        out->key = Z_STR_P(dim);
+        return true;
+    }
+    return false;
+}
+
+static inline zval *php_array_find_dim(HashTable *ht, const php_dim_key *key)
+{
+    if (key->is_string) {
+        return zend_symtable_find(ht, key->key);
+    }
+    return zend_hash_index_find(ht, (zend_ulong)key->index);
+}
+
+static inline void php_array_assign_dim(HashTable *ht, const php_dim_key *key, zval *value)
+{
+    zval copy;
+    ZVAL_COPY_DEREF(&copy, value);
+    zval *result;
+
+    if (!key) {
+        result = zend_hash_next_index_insert(ht, &copy);
+    } else if (key->is_string) {
+        result = zend_symtable_update(ht, key->key, &copy);
+    } else {
+        result = zend_hash_index_update(ht, (zend_ulong)key->index, &copy);
+    }
+
+    if (!result) {
+        zval_ptr_dtor(&copy);
+    }
+}
+
+static inline bool php_type_property_has_slot(const zend_property_info *prop_info)
+{
+    if (!prop_info) {
+        return false;
+    }
+    if (prop_info->flags & ZEND_ACC_VIRTUAL) {
+        return false;
+    }
+    if (prop_info->hooks != NULL) {
+        return false;
+    }
+    if (prop_info->offset == ZEND_VIRTUAL_PROPERTY_OFFSET) {
+        return false;
+    }
+    return true;
+}
+
 bool php_type_prepare_property_work(
     zend_property_info *prop_info,
     php_temp_prop *temp,
@@ -216,29 +341,106 @@ php_type_sim_result php_type_simulate_dim_unary(
  * Opcode support and handlers
  * ------------------------------------------------------------------------- */
 
-zval *php_type_op_zval(
+static inline zval *php_type_op_zval(
     const zend_op *opline,
     uint8_t op_type,
     znode_op node,
-    zend_execute_data *execute_data);
-zend_object *php_type_object_from_op(
+    zend_execute_data *execute_data)
+{
+    switch (op_type) {
+        case IS_CONST:
+            return RT_CONSTANT(opline, node);
+        case IS_CV:
+        case IS_VAR:
+        case IS_TMP_VAR:
+            return EX_VAR(node.var);
+        default:
+            return NULL;
+    }
+}
+
+static inline zend_object *php_type_object_from_op(
     const zend_op *opline,
-    zend_execute_data *execute_data);
-zend_string *php_type_property_name_from_op(
+    zend_execute_data *execute_data)
+{
+    zval *object;
+
+    if (opline->op1_type == IS_UNUSED) {
+        object = &execute_data->This;
+        if (Z_TYPE_P(object) != IS_OBJECT) {
+            return NULL;
+        }
+        return Z_OBJ_P(object);
+    }
+
+    object = php_type_op_zval(opline, opline->op1_type, opline->op1, execute_data);
+    if (!object) {
+        return NULL;
+    }
+    while (Z_ISREF_P(object)) {
+        object = Z_REFVAL_P(object);
+    }
+    if (Z_TYPE_P(object) != IS_OBJECT) {
+        return NULL;
+    }
+    return Z_OBJ_P(object);
+}
+
+static inline zend_string *php_type_property_name_from_op(
     const zend_op *opline,
-    zend_execute_data *execute_data);
-zend_property_info *php_type_find_property_for_object(
+    zend_execute_data *execute_data)
+{
+    zval *name = php_type_op_zval(opline, opline->op2_type, opline->op2, execute_data);
+    if (!name) {
+        return NULL;
+    }
+    while (Z_ISREF_P(name)) {
+        name = Z_REFVAL_P(name);
+    }
+    if (Z_TYPE_P(name) != IS_STRING) {
+        return NULL;
+    }
+    return Z_STR_P(name);
+}
+
+static inline zend_property_info *php_type_find_property_for_object(
     zend_object *object,
-    zend_string *name);
+    zend_string *name)
+{
+    zend_class_entry *ce = object->ce;
+
+    zend_property_info *prop_info = zend_hash_find_ptr(&ce->properties_info, name);
+    if (!prop_info) {
+        prop_info = zend_get_property_info(ce, name, 1);
+    }
+    if (!prop_info || (prop_info->flags & ZEND_ACC_STATIC)) {
+        return NULL;
+    }
+    return prop_info;
+}
+
 bool php_type_validate_property_assignment(
     zend_execute_data *execute_data,
     const zend_op *opline,
     zval *value);
-zval *php_type_op_slot(
+
+static inline zval *php_type_op_slot(
     const zend_op *opline,
     uint8_t op_type,
     znode_op node,
-    zend_execute_data *execute_data);
+    zend_execute_data *execute_data)
+{
+    (void)opline;
+    (void)execute_data;
+    switch (op_type) {
+        case IS_CV:
+        case IS_VAR:
+        case IS_TMP_VAR:
+            return EX_VAR(node.var);
+        default:
+            return NULL;
+    }
+}
 
 int php_type_op_assign_obj(zend_execute_data *execute_data);
 int php_type_op_assign_obj_ref(zend_execute_data *execute_data);

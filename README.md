@@ -14,7 +14,7 @@ validated when properties are written, when functions/methods are called
 ```sh
 phpize
 ./configure --enable-type
-make -j4
+make
 php -d extension=modules/type.so example.php
 ```
 
