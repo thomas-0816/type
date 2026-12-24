@@ -44,7 +44,7 @@ function benchmark(callable $work, int $iterations): int
 
 $foo = [1, 2, 3, 4, 5];
 $baz = [1.0, 2.0, 3.0, 4.0, 5.0];
-$iterations = 50000;
+$iterations = 1000;
 
 $typed = new Test;
 $plain = new PlainTest;
@@ -72,7 +72,7 @@ $plainCall = benchmark(function () use ($plain, $foo, $baz): void {
 
 // Keep the threshold generous to avoid CI noise while still catching
 // pathological regressions from repeated parsing or uncached lookups.
-$maxRatio = 50.0;
+$maxRatio = 10;
 echo 'property writes: ', ($typedProps <= $plainProps * $maxRatio ? 'ok' : 'too slow'), "\n";
 echo 'method calls: ', ($typedCall <= $plainCall * $maxRatio ? 'ok' : 'too slow'), "\n";
 
