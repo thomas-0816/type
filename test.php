@@ -2,6 +2,8 @@
 
 // Usage: php -d extension=modules/type.so test.php
 
+require __DIR__ . '/type.stub.php';
+
 class Test {
     #[Type('int[] | string[]')]
     public array $foo;
@@ -42,3 +44,25 @@ $test->foo = [1,1,2, 1, $ref];
 sort($test->foo);
 $test->baz = [1.1];
 var_dump($test);
+
+
+class Test2 {
+    #[Type('int[] | string[]')]
+    public static array $foo;
+
+    #[Type('float[]')]
+    public static array $baz;
+
+    #[Type(foo: 'int[] | string[]', baz: 'float[]')]
+    #[TypeReturn('string[]')]
+    public static function testArray(array $foo, string $bar, array $baz): array {
+        return [];
+    }
+}
+
+$ref = 42;
+$test = new Test2();
+$test::$foo = [1,1,2, 1, $ref];
+sort($test::$foo);
+$test::$baz = [1.1];
+var_dump($test::$foo);
