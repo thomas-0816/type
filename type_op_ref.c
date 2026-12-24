@@ -9,6 +9,7 @@ static inline bool php_type_reject_tracked_reference(zval *slot, zend_execute_da
         return false;
     }
 
+    php_type_unwrap_property_slot(temp->object, temp->prop_info);
     php_prop_rule *rule = php_get_property_rule(temp->prop_info);
     if (rule) {
         php_throw_property_reference_error_at(temp->prop_info, rule->compiled, temp);
@@ -17,17 +18,25 @@ static inline bool php_type_reject_tracked_reference(zval *slot, zend_execute_da
     return true;
 }
 
-static inline bool php_type_call_sends_by_ref(zend_execute_data *execute_data)
-{
-    zend_execute_data *call = EX(call);
-    return call && (ZEND_CALL_INFO(call) & ZEND_CALL_SEND_ARG_BY_REF) != 0;
-}
-
 static inline void php_type_skipped_result_null(const zend_op *opline, zend_execute_data *execute_data)
 {
     if (opline->result_type != IS_UNUSED) {
         ZVAL_NULL(EX_VAR(opline->result.var));
     }
+}
+
+static inline zval *php_type_resolve_send_arg(zend_execute_data *execute_data, const zend_op *opline)
+{
+    if (!EX(call)) {
+        return NULL;
+    }
+    if (opline->op2_type == IS_CONST) {
+        zend_string *arg_name = Z_STR_P(RT_CONSTANT(opline, opline->op2));
+        uint32_t arg_num;
+        return zend_handle_named_arg(&EX(call), arg_name, &arg_num,
+            CACHE_ADDR(opline->result.num));
+    }
+    return ZEND_CALL_VAR(EX(call), opline->result.var);
 }
 
 int php_type_op_forbid_ref(zend_execute_data *execute_data)
@@ -38,11 +47,39 @@ int php_type_op_forbid_ref(zend_execute_data *execute_data)
 
     const zend_op *opline = execute_data->opline;
     zval *slot = php_type_op_slot(opline, opline->op1_type, opline->op1, execute_data);
+    bool is_send = opline->opcode == ZEND_SEND_REF ||
+        (opline->opcode == ZEND_SEND_FUNC_ARG && php_type_call_sends_by_ref(execute_data));
+
+    if (slot && is_send) {
+        php_temp_prop *temp = php_temp_prop_find(slot, execute_data);
+        if (temp && php_type_byref_prepare(execute_data, slot, temp)) {
+            php_temp_prop_remove(slot);
+            return ZEND_USER_OPCODE_DISPATCH;
+        }
+        if (temp) {
+            zval *arg = php_type_resolve_send_arg(execute_data, opline);
+            if (arg) {
+                /* SEND_REF/SEND_FUNC_ARG would have initialized this slot.
+                 * Exception unwinding destroys all call arguments, so avoid
+                 * leaving uninitialized memory when we reject before the send. */
+                ZVAL_UNDEF(arg);
+            } else if (EG(exception)) {
+                php_temp_prop_remove(slot);
+                php_type_undef_result(opline, execute_data);
+                return ZEND_USER_OPCODE_CONTINUE;
+            }
+        }
+    }
+
     if (slot && php_type_reject_tracked_reference(slot, execute_data)) {
-        if (opline->opcode != ZEND_SEND_REF && opline->opcode != ZEND_RETURN_BY_REF) {
+        if (!is_send && opline->opcode != ZEND_RETURN_BY_REF) {
             php_type_skipped_result_null(opline, execute_data);
         }
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
     return ZEND_USER_OPCODE_DISPATCH;
 }
@@ -64,7 +101,13 @@ int php_type_op_array_element(zend_execute_data *execute_data)
             if (opline->opcode == ZEND_INIT_ARRAY && opline->result_type != IS_UNUSED) {
                 array_init(EX_VAR(opline->result.var));
             }
-            return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+            if (EG(exception)) {
+                if (opline->opcode != ZEND_INIT_ARRAY) {
+                    php_type_undef_result(opline, execute_data);
+                }
+                return ZEND_USER_OPCODE_CONTINUE;
+            }
+            return ZEND_USER_OPCODE_DISPATCH;
         }
         return ZEND_USER_OPCODE_DISPATCH;
     }
@@ -103,15 +146,17 @@ int php_type_op_fetch_obj_func_arg(zend_execute_data *execute_data)
     php_prop_rule *rule = php_get_property_rule(prop_info);
     if (!rule) {
         if (EG(exception)) {
-            php_type_skipped_result_null(opline, execute_data);
+            php_type_undef_result(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         return ZEND_USER_OPCODE_DISPATCH;
     }
 
-    php_throw_property_reference_error(prop_info, rule->compiled);
-    php_type_skipped_result_null(opline, execute_data);
-    return ZEND_USER_OPCODE_CONTINUE;
+    if (opline->result_type != IS_UNUSED) {
+        zval *result = EX_VAR(opline->result.var);
+        php_temp_prop_replace(execute_data, result, object, prop_info, NULL, NULL);
+    }
+    return ZEND_USER_OPCODE_DISPATCH;
 }
 
 int php_type_op_fetch_dim_func_arg(zend_execute_data *execute_data)
@@ -121,12 +166,43 @@ int php_type_op_fetch_dim_func_arg(zend_execute_data *execute_data)
     }
 
     const zend_op *opline = execute_data->opline;
-    zval *op1_slot = php_type_op_slot(opline, opline->op1_type, opline->op1, execute_data);
-    if (op1_slot && php_type_reject_tracked_reference(op1_slot, execute_data)) {
-        php_type_skipped_result_null(opline, execute_data);
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+    if (opline->result_type == IS_UNUSED) {
+        return ZEND_USER_OPCODE_DISPATCH;
     }
-    return ZEND_USER_OPCODE_DISPATCH;
+
+    zval *op1_slot = php_type_op_slot(opline, opline->op1_type, opline->op1, execute_data);
+    php_temp_prop *source = op1_slot ? php_temp_prop_find(op1_slot, execute_data) : NULL;
+    if (!source) {
+        return ZEND_USER_OPCODE_DISPATCH;
+    }
+
+    zval *result = EX_VAR(opline->result.var);
+    php_type_temp_capture_snapshot(source);
+    zval *dim = NULL;
+    if (opline->op2_type != IS_UNUSED) {
+        dim = php_type_op_zval(opline, opline->op2_type, opline->op2, execute_data);
+    }
+    php_dim_key key;
+    memset(&key, 0, sizeof(key));
+    if (dim) {
+        if (!php_extract_dim_key(dim, &key)) {
+            if (op1_slot != result) {
+                php_temp_prop_remove(op1_slot);
+            }
+            php_temp_prop_remove(result);
+            return ZEND_USER_OPCODE_DISPATCH;
+        }
+    } else {
+        key.is_append = true;
+    }
+
+    php_temp_prop_replace(execute_data, result, source->object, source->prop_info, source, &key);
+    if (op1_slot != result) {
+        php_temp_prop_remove(op1_slot);
+    }
+    ZVAL_NULL(result);
+    execute_data->opline = opline + 1;
+    return ZEND_USER_OPCODE_CONTINUE;
 }
 
 int php_type_op_assign_obj_ref(zend_execute_data *execute_data)
@@ -151,10 +227,15 @@ int php_type_op_assign_obj_ref(zend_execute_data *execute_data)
 
     php_prop_rule *rule = php_get_property_rule(prop_info);
     if (!rule) {
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     php_throw_property_reference_error(prop_info, rule->compiled);
+    php_type_undef_result(opline, execute_data);
     return ZEND_USER_OPCODE_CONTINUE;
 }
 
@@ -182,7 +263,11 @@ int php_type_op_assign_ref(zend_execute_data *execute_data)
         if (op2_slot && op2_slot != op1_slot) {
             php_temp_prop_remove(op2_slot);
         }
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     if (op1_slot) {

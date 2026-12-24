@@ -294,6 +294,7 @@ static inline void php_type_observer_begin(zend_execute_data *execute_data)
     if (!TYPEG(caches_initialized)) {
         return;
     }
+    php_type_byref_cleanup_entered_call(execute_data);
     php_type_validate_call_arguments(execute_data);
 }
 
@@ -302,7 +303,22 @@ static inline void php_type_observer_end(zend_execute_data *execute_data, zval *
     if (!TYPEG(caches_initialized)) {
         return;
     }
+    php_type_byref_finalize_call(execute_data);
     php_type_validate_call_return(execute_data, retval);
+}
+
+static bool php_type_func_accepts_by_ref(const zend_function *func)
+{
+    if (!func || !func->common.arg_info) {
+        return false;
+    }
+    for (uint32_t i = 0; i < func->common.num_args; i++) {
+        if (ZEND_ARG_SEND_MODE(&func->common.arg_info[i]) &
+            (ZEND_SEND_BY_REF | ZEND_SEND_PREFER_REF)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 zend_observer_fcall_handlers php_type_observer_init(zend_execute_data *execute_data)
@@ -310,17 +326,25 @@ zend_observer_fcall_handlers php_type_observer_init(zend_execute_data *execute_d
     zend_observer_fcall_handlers handlers = { NULL, NULL };
     zend_function *func = execute_data->func;
 
-    if (!func || func->type != ZEND_USER_FUNCTION || !func->common.attributes) {
+    if (!func) {
         return handlers;
     }
 
-    ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-        if (zend_string_equals_literal_ci(attr->lcname, "type")) {
-            handlers.begin = php_type_observer_begin;
-        } else if (zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
-            handlers.end = php_type_observer_end;
-        }
-    } ZEND_HASH_FOREACH_END();
+    bool needs_end = php_type_func_accepts_by_ref(func);
+    if (func->type == ZEND_USER_FUNCTION && func->common.attributes) {
+        ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
+            if (zend_string_equals_literal_ci(attr->lcname, "type")) {
+                handlers.begin = php_type_observer_begin;
+            } else if (zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
+                needs_end = true;
+            }
+        } ZEND_HASH_FOREACH_END();
+    }
+
+    if (needs_end) {
+        handlers.begin = php_type_observer_begin;
+        handlers.end = php_type_observer_end;
+    }
 
     return handlers;
 }

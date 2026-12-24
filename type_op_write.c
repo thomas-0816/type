@@ -21,6 +21,7 @@ int php_type_op_assign_obj(zend_execute_data *execute_data)
     }
 
     if (!php_type_validate_property_assignment(execute_data, opline, value)) {
+        php_type_undef_result(opline, execute_data);
         return ZEND_USER_OPCODE_CONTINUE;
     }
     return ZEND_USER_OPCODE_DISPATCH;
@@ -50,6 +51,7 @@ int php_type_op_fetch_obj_w(zend_execute_data *execute_data)
         php_prop_rule *rule = php_get_property_rule(prop_info);
         if (EG(exception)) {
             php_temp_prop_remove(result);
+            php_type_undef_result(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         if (rule) {
@@ -82,6 +84,11 @@ int php_type_op_fetch_dim_w(zend_execute_data *execute_data)
         return ZEND_USER_OPCODE_DISPATCH;
     }
 
+    bool targets_byref = php_type_chain_targets_byref_arg(opline, execute_data);
+    if (targets_byref) {
+        php_type_temp_capture_snapshot(source);
+    }
+
     zval *dim = NULL;
     if (opline->op2_type != IS_UNUSED) {
         dim = php_type_op_zval(opline, opline->op2_type, opline->op2, execute_data);
@@ -99,10 +106,14 @@ int php_type_op_fetch_dim_w(zend_execute_data *execute_data)
     } else {
         key.is_append = true;
     }
-
     php_temp_prop_replace(execute_data, result, source->object, source->prop_info, source, &key);
     if (op1_slot != result) {
         php_temp_prop_remove(op1_slot);
+    }
+    if (targets_byref) {
+        ZVAL_NULL(result);
+        execute_data->opline = opline + 1;
+        return ZEND_USER_OPCODE_CONTINUE;
     }
     return ZEND_USER_OPCODE_DISPATCH;
 }
@@ -140,7 +151,11 @@ int php_type_op_assign_dim(zend_execute_data *execute_data)
     if (!rule) {
         bool failed = EG(exception) != NULL;
         php_temp_prop_remove(op1_slot);
-        return failed ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (failed) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     if (!value) {
@@ -148,9 +163,10 @@ int php_type_op_assign_dim(zend_execute_data *execute_data)
         return ZEND_USER_OPCODE_DISPATCH;
     }
 
+    zend_property_info *prop_info = temp->prop_info;
     php_validate_ctx ctx;
     php_type_sim_result sim = php_type_simulate_dim_write(
-        temp->prop_info, rule, temp, value, dim, &ctx);
+        prop_info, rule, temp, value, dim, &ctx);
     php_temp_prop_remove(op1_slot);
 
     if (sim == PHP_TYPE_SIM_VALID || sim == PHP_TYPE_SIM_SKIP) {
@@ -158,9 +174,10 @@ int php_type_op_assign_dim(zend_execute_data *execute_data)
     }
     if (sim == PHP_TYPE_SIM_INVALID) {
         if (!EG(exception)) {
-            php_throw_property_type_error(temp->prop_info, rule->compiled, value, &ctx);
+            php_throw_property_type_error(prop_info, rule->compiled, value, &ctx);
         }
     }
+    php_type_undef_result(opline, execute_data);
     return ZEND_USER_OPCODE_CONTINUE;
 }
 
@@ -196,7 +213,11 @@ int php_type_op_assign_obj_op(zend_execute_data *execute_data)
 
     php_prop_rule *rule = php_get_property_rule(prop_info);
     if (!rule) {
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     if (!php_type_property_has_slot(prop_info)) {
@@ -221,6 +242,7 @@ int php_type_op_assign_obj_op(zend_execute_data *execute_data)
         if (Z_TYPE(result) != IS_UNDEF) {
             zval_ptr_dtor(&result);
         }
+        php_type_undef_result(opline, execute_data);
         return ZEND_USER_OPCODE_CONTINUE;
     }
 
@@ -231,6 +253,7 @@ int php_type_op_assign_obj_op(zend_execute_data *execute_data)
             php_throw_property_type_error(prop_info, rule->compiled, &result, &ctx);
         }
         zval_ptr_dtor(&result);
+        php_type_undef_result(opline, execute_data);
         return ZEND_USER_OPCODE_CONTINUE;
     }
     zval_ptr_dtor(&result);
@@ -268,16 +291,21 @@ int php_type_op_assign_dim_op(zend_execute_data *execute_data)
     if (!rule) {
         bool failed = EG(exception) != NULL;
         php_temp_prop_remove(op1_slot);
-        return failed ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (failed) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
     if (!rhs) {
         php_temp_prop_remove(op1_slot);
         return ZEND_USER_OPCODE_DISPATCH;
     }
 
+    zend_property_info *prop_info = temp->prop_info;
     php_validate_ctx ctx;
     php_type_sim_result sim = php_type_simulate_dim_op(
-        temp->prop_info, rule, temp, opline->extended_value, rhs, dim, &ctx);
+        prop_info, rule, temp, opline->extended_value, rhs, dim, &ctx);
     php_temp_prop_remove(op1_slot);
 
     if (sim == PHP_TYPE_SIM_VALID || sim == PHP_TYPE_SIM_SKIP) {
@@ -285,9 +313,10 @@ int php_type_op_assign_dim_op(zend_execute_data *execute_data)
     }
     if (sim == PHP_TYPE_SIM_INVALID) {
         if (!EG(exception)) {
-            php_throw_property_type_error(temp->prop_info, rule->compiled, rhs, &ctx);
+            php_throw_property_type_error(prop_info, rule->compiled, rhs, &ctx);
         }
     }
+    php_type_undef_result(opline, execute_data);
     return ZEND_USER_OPCODE_CONTINUE;
 }
 
@@ -311,13 +340,18 @@ int php_type_op_unary(zend_execute_data *execute_data)
     if (!rule) {
         bool failed = EG(exception) != NULL;
         php_temp_prop_remove(op1_slot);
-        return failed ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (failed) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     bool increment = (opline->opcode == ZEND_PRE_INC || opline->opcode == ZEND_POST_INC);
+    zend_property_info *prop_info = temp->prop_info;
     php_validate_ctx ctx;
     php_type_sim_result sim = php_type_simulate_dim_unary(
-        temp->prop_info, rule, temp, increment, &ctx);
+        prop_info, rule, temp, increment, &ctx);
     php_temp_prop_remove(op1_slot);
 
     if (sim == PHP_TYPE_SIM_VALID || sim == PHP_TYPE_SIM_SKIP) {
@@ -327,9 +361,10 @@ int php_type_op_unary(zend_execute_data *execute_data)
         if (!EG(exception)) {
             zval dummy;
             ZVAL_NULL(&dummy);
-            php_throw_property_type_error(temp->prop_info, rule->compiled, &dummy, &ctx);
+            php_throw_property_type_error(prop_info, rule->compiled, &dummy, &ctx);
         }
     }
+    php_type_undef_result(opline, execute_data);
     return ZEND_USER_OPCODE_CONTINUE;
 }
 
@@ -355,7 +390,11 @@ int php_type_op_unary_obj(zend_execute_data *execute_data)
 
     php_prop_rule *rule = php_get_property_rule(prop_info);
     if (!rule) {
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     if (!php_type_property_has_slot(prop_info)) {
@@ -379,7 +418,11 @@ int php_type_op_unary_obj(zend_execute_data *execute_data)
     zend_result status = increment ? increment_function(&result) : decrement_function(&result);
     if (status != SUCCESS) {
         zval_ptr_dtor(&result);
-        return EG(exception) ? ZEND_USER_OPCODE_CONTINUE : ZEND_USER_OPCODE_DISPATCH;
+        if (EG(exception)) {
+            php_type_undef_result(opline, execute_data);
+            return ZEND_USER_OPCODE_CONTINUE;
+        }
+        return ZEND_USER_OPCODE_DISPATCH;
     }
 
     php_validate_ctx ctx;
@@ -388,6 +431,7 @@ int php_type_op_unary_obj(zend_execute_data *execute_data)
             php_throw_property_type_error(prop_info, rule->compiled, &result, &ctx);
         }
         zval_ptr_dtor(&result);
+        php_type_undef_result(opline, execute_data);
         return ZEND_USER_OPCODE_CONTINUE;
     }
     zval_ptr_dtor(&result);

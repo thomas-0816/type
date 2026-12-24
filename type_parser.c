@@ -54,6 +54,40 @@ static inline php_type_node *php_type_union_with_null(php_type_node *inner)
     return union_node;
 }
 
+static php_type_node *php_type_parse_string_literal(php_type_parser *parser)
+{
+    char quote = *parser->p++;
+    smart_str buf = {0};
+    bool terminated = false;
+
+    while (parser->p < parser->end) {
+        char c = *parser->p++;
+        if (c == quote) {
+            terminated = true;
+            break;
+        }
+        if (c == '\\' && parser->p < parser->end) {
+            char escaped = *parser->p;
+            if (escaped == quote || escaped == '\\') {
+                parser->p++;
+                c = escaped;
+            }
+        }
+        smart_str_appendc(&buf, c);
+    }
+
+    if (!terminated) {
+        smart_str_free(&buf);
+        php_type_parse_error(parser, "unterminated string literal");
+        return NULL;
+    }
+
+    php_type_node *node = php_type_node_new(PHP_TYPE_KIND_NAMED);
+    node->builtin = PHP_TYPE_BUILTIN_LITERAL;
+    node->name = smart_str_extract(&buf);
+    return node;
+}
+
 static php_type_node *php_type_parse_primary(php_type_parser *parser)
 {
     php_type_skip_ws(parser);
@@ -87,11 +121,16 @@ static php_type_node *php_type_parse_primary(php_type_parser *parser)
         return inner;
     }
 
+    if (*parser->p == '"' || *parser->p == '\'') {
+        return php_type_parse_string_literal(parser);
+    }
+
     const char *start = parser->p;
     while (parser->p < parser->end) {
         unsigned char c = (unsigned char)*parser->p;
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9') || c == '_' || c == '\\' || c >= 0x80) {
+            (c >= '0' && c <= '9') || c == '_' || c == '\\' ||
+            c == '-' || c >= 0x80) {
             parser->p++;
         } else {
             break;
@@ -146,6 +185,26 @@ static php_type_node *php_type_parse_primary(php_type_parser *parser)
         node->builtin = PHP_TYPE_BUILTIN_SCALAR;
     } else if (zend_string_equals_literal(lc, "numeric")) {
         node->builtin = PHP_TYPE_BUILTIN_NUMERIC;
+    } else if (zend_string_equals_literal(lc, "positive-int")) {
+        node->builtin = PHP_TYPE_BUILTIN_POSITIVE_INT;
+    } else if (zend_string_equals_literal(lc, "negative-int")) {
+        node->builtin = PHP_TYPE_BUILTIN_NEGATIVE_INT;
+    } else if (zend_string_equals_literal(lc, "positive-float")) {
+        node->builtin = PHP_TYPE_BUILTIN_POSITIVE_FLOAT;
+    } else if (zend_string_equals_literal(lc, "negative-float")) {
+        node->builtin = PHP_TYPE_BUILTIN_NEGATIVE_FLOAT;
+    } else if (zend_string_equals_literal(lc, "finite-float")) {
+        node->builtin = PHP_TYPE_BUILTIN_FINITE_FLOAT;
+    } else if (zend_string_equals_literal(lc, "non-empty-string")) {
+        node->builtin = PHP_TYPE_BUILTIN_NON_EMPTY_STRING;
+    } else if (zend_string_equals_literal(lc, "class-string")) {
+        node->builtin = PHP_TYPE_BUILTIN_CLASS_STRING;
+    } else if (zend_string_equals_literal(lc, "array-key-int")) {
+        node->builtin = PHP_TYPE_BUILTIN_ARRAY_KEY_INT;
+    } else if (zend_string_equals_literal(lc, "array-key-string")) {
+        node->builtin = PHP_TYPE_BUILTIN_ARRAY_KEY_STRING;
+    } else if (zend_string_equals_literal(lc, "non-empty-array")) {
+        node->builtin = PHP_TYPE_BUILTIN_NON_EMPTY_ARRAY;
     } else if (zend_string_equals_literal(lc, "self")) {
         node->builtin = PHP_TYPE_BUILTIN_SELF;
     } else if (zend_string_equals_literal(lc, "static")) {
