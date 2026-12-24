@@ -6,7 +6,6 @@ coverage/
 *.lo
 *.la
 *.a
-*.h
 config.*
 Makefile*
 configure*
