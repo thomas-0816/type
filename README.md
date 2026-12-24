@@ -1,13 +1,19 @@
-# type — runtime type validation attributes for PHP 8.6
+# type: runtime type validation using attributes for PHP
 
-This extension provides two internal PHP attribute classes:
+This C extension adds runtime type validation to PHP for lists using attribute
+classes:
 
-- `#[Type(...)]` on properties, parameters, functions, and methods
-- `#[TypeReturn(...)]` on functions and methods
+- `Type(foo: 'string[]')` attribute, valid on properties, parameters, functions, and methods
+- `TypeReturn('string[]')` attribute, valid on functions and methods
+- `T[]`, a true PHP list (sequential integer keys `0..n-1` in order), not an
+  associative array
+- Examples: `int[]`, `string[]`, `int[] | string[]`, `float[]`
 
-Type expressions are strings and are parsed into cached ASTs. Values are
-validated when properties are written, when functions/methods are called
-(arguments), and when they return.
+Type expressions are strings parsed into cached ASTs. PHP does not support
+list types natively: `array` accepts any shape, while `T[]` validates both the
+list structure and every element type.
+Values are validated, when properties are written, when functions or methods are called (arguments),
+when functions or methods return.
 
 ## Build
 
