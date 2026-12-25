@@ -1,4 +1,4 @@
-# type: native runtime type validation using PHP attributes
+# Type: native runtime type validation using PHP attributes
 
 This C extension adds runtime type validation to PHP for lists using attribute
 classes with native performance:
@@ -14,29 +14,6 @@ list types natively: `array` accepts any shape, while `T[]` validates both the
 list structure and every element type.
 Values are validated, when properties are written, when functions or methods are called (arguments),
 when functions or methods return.
-
-## Install with PIE
-
-```sh
-# load automatically
-pie install thomas-0816/type
-
-# load on demand
-pie install --skip-enable-extension thomas-0816/type
-php -d extension=type some_script.php
-```
-
-## Build
-
-```sh
-phpize
-./configure --enable-type
-make
-NO_INTERACTION=1 TEST_PHP_ARGS="--show-diff --show-clean -q" make test
-php -d extension=modules/type.so example.php
-```
-
-The extension was built and tested with PHP 8.6.1 NTS on Linux.
 
 ## Basic usage
 
@@ -74,6 +51,17 @@ function testArray(array $foo, array $baz): array {
 ```
 
 In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
+
+## Install with PIE
+
+```sh
+# load automatically
+pie install thomas-0816/type
+
+# load on demand
+pie install --skip-enable-extension thomas-0816/type
+php -d extension=type some_script.php
+```
 
 ## Type expression syntax
 
@@ -215,3 +203,21 @@ var_dump(type_cache_stats());
 
 `type_cache_clear()` empties the parsed type cache and the dependent property
 rule cache.
+
+## Build
+
+```sh
+phpize
+./configure --enable-type
+make
+NO_INTERACTION=1 TEST_PHP_ARGS="--show-diff --show-clean -q" make test
+php -d extension=modules/type.so example.php
+```
+
+## AI Disclosure
+
+The code is written by AI, manually and automatically tested.
+
+## License
+
+MIT License
