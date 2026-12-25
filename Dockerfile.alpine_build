@@ -1,0 +1,49 @@
+# docker build --build-arg tag=${tag} -f Dockerfile.alpine_build -t type-alpine-build .
+
+FROM alpine:latest
+HEALTHCHECK NONE
+
+ENV TERM="xterm-256color"
+ENV LC_ALL="C.UTF-8"
+
+ARG tag
+
+RUN <<EOF
+    set -euxo pipefail
+    apk update
+    apk add --no-cache git build-base tzdata zip
+    apk add --no-cache \
+        --repository=http://dl-cdn.alpinelinux.org/alpine/edge/main/ \
+        --repository=http://dl-cdn.alpinelinux.org/alpine/edge/community/ \
+        --repository=http://dl-cdn.alpinelinux.org/alpine/edge/testing/ \
+        php82 php82-dev \
+        php83 php83-dev \
+        php84 php84-dev \
+        php85 php85-dev \
+        php86 php86-dev
+    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
+EOF
+
+WORKDIR /type
+
+RUN <<EOF
+    set -euxo pipefail
+    arch=$(uname -m)
+    case "$arch" in
+        x86_64|amd64)  arch_name=x86_64 ;;
+        aarch64|arm64) arch_name=arm64 ;;
+        *) echo "unsupported arch: $arch"; exit 1 ;;
+    esac
+
+    for ver in 82 83 84 85 86; do
+        make clean || true
+        phpize${ver}
+        ./configure --enable-type --with-php-config=php-config${ver}
+        make
+        php${ver} -dextension=modules/type.so -m | grep -x type
+        php${ver} run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+        php_version=$(php-config${ver} --version | cut -d. -f1-2)
+        zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
+    done
+EOF

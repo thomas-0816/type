@@ -1,0 +1,153 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  linux_macos:
+    name: Linux, MacOS
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # publish release
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-22.04-arm
+          - macos-15
+        php-version:
+          - 8.2
+          - 8.3
+          - 8.4
+          - 8.5
+          - 8.6
+        thread-safety:
+          - zts
+          - nts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+        env:
+          phpts: ${{ matrix.thread-safety }}
+      - name: Build and upload prebuilt binary
+        uses: php/pie-ext-binary-builder@cbe134360897f23793f23c2edc7602261d205a25 # 0.0.4
+        with:
+          release-tag: ${{ github.event.release.tag_name }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          configure-flags: '--enable-type'
+
+  linux_alpine:
+    name: "Linux Alpine"
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # publish release
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the extension and upload zip archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ github.event.release.tag_name }}
+        run: |
+          docker build --build-arg tag=${tag} -f Dockerfile.alpine_build -t type-alpine-build .
+          docker run --rm -w /type/ type-alpine-build /bin/sh -c 'tar -cf - *.zip' | tar -xvf -
+          docker build --build-arg tag=${tag} -f Dockerfile.alpine_zts_build -t type-alpine-zts-build .
+          docker run --rm type-alpine-zts-build /bin/sh -c 'tar -cf - *.zip' | tar -xvf -
+          ls -l *.zip
+          gh release upload "$tag" *.zip --clobber
+
+  windows:
+    name: Windows
+    runs-on: ${{ (matrix.php-version == '8.6' && 'windows-2025-vs2026') || 'windows-2022' }}
+    permissions:
+      contents: write # publish release
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version:
+          - 8.2
+          - 8.3
+          - 8.4
+          - 8.5
+          - 8.6
+        ts:
+          - nts
+          - ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build extension
+        uses: php/php-windows-builder/extension@227d3cb94e4fd9e9ab9459020df2394ee9a00eb4 # 1.10.0
+        with:
+          php-version: ${{ matrix.php-version }}
+          ts: ${{ matrix.ts }}
+          arch: x64
+          args: --enable-type
+          test-workers: 1
+      - name: Upload as a release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$tag" artifacts/php_type-*.zip --clobber
+
+  clamav:
+    name: "Docker: clamAV and attest release assets"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [linux_macos, windows, linux_alpine]
+    permissions:
+      contents: read # download the release assets
+      id-token: write # sign build provenance attestations
+      attestations: write # store build provenance attestations
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build container and run clamAV
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$tag" -p "*" -D . -R "$GITHUB_REPOSITORY"
+          ls -lisah
+          docker run --rm --entrypoint sh -v $(pwd):/app clamav/clamav:latest /app/clamdscan.sh
+      - name: Attest release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'php_type-*.zip'
+
+  publish:
+    name: "Publish: packagist"
+    runs-on: ubuntu-24.04
+    needs: [clamav]
+    steps:
+      - name: Publish release on Packagist
+        env:
+          TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+        run: |
+          curl -fsSL -X POST -H 'content-type:application/json' -H "Authorization: Bearer thomas-0816:${TOKEN}" \
+            "https://packagist.org/api/update-package" -d'{"repository":{"url":"https://packagist.org/packages/thomas-0816/type"}}'
