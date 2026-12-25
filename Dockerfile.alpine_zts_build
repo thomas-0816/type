@@ -7,8 +7,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip autoconf
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    apk add --no-cache git build-base zip autoconf
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
     cd /type
     arch=$(uname -m)
@@ -34,8 +33,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip autoconf
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    apk add --no-cache git build-base zip autoconf
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
     cd /type
     arch=$(uname -m)
@@ -61,8 +59,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip autoconf
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    apk add --no-cache git build-base zip autoconf
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
     cd /type
     arch=$(uname -m)
@@ -88,8 +85,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip autoconf
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    apk add --no-cache git build-base zip autoconf
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
     cd /type
     arch=$(uname -m)
@@ -116,8 +112,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip autoconf
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
+    apk add --no-cache git build-base zip autoconf
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
     cd /type
     arch=$(uname -m)

@@ -10,8 +10,7 @@
         }
     ],
     "require": {
-        "php": ">=8.2",
-        "ext-pdo": "*"
+        "php": ">=8.2"
     },
     "php-ext": {
         "extension-name": "type",

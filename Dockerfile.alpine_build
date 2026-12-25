@@ -11,7 +11,7 @@ ARG tag
 RUN <<EOF
     set -euxo pipefail
     apk update
-    apk add --no-cache git build-base tzdata zip
+    apk add --no-cache git build-base zip
     apk add --no-cache \
         --repository=http://dl-cdn.alpinelinux.org/alpine/edge/main/ \
         --repository=http://dl-cdn.alpinelinux.org/alpine/edge/community/ \
@@ -21,7 +21,6 @@ RUN <<EOF
         php84 php84-dev \
         php85 php85-dev \
         php86 php86-dev
-    ln -s /usr/share/zoneinfo/Europe/Brussels /etc/localtime
     git clone --depth=1 --branch=${tag} https://github.com/thomas-0816/type.git
 EOF
 
@@ -36,14 +35,48 @@ RUN <<EOF
         *) echo "unsupported arch: $arch"; exit 1 ;;
     esac
 
-    for ver in 82 83 84 85 86; do
-        make clean || true
-        phpize${ver}
-        ./configure --enable-type --with-php-config=php-config${ver}
-        make
-        php${ver} -dextension=modules/type.so -m | grep -x type
-        php${ver} run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
-        php_version=$(php-config${ver} --version | cut -d. -f1-2)
-        zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
-    done
+    make clean || true
+    phpize82
+    ./configure --enable-type --with-php-config=php-config82
+    make
+    php82 -dextension=modules/type.so -m | grep -x type
+    php82 run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+    php_version=$(php-config82 --version | cut -d. -f1-2)
+    zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
+
+    make clean || true
+    phpize83
+    ./configure --enable-type --with-php-config=php-config83
+    make
+    php83 -dextension=modules/type.so -m | grep -x type
+    php83 run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+    php_version=$(php-config83 --version | cut -d. -f1-2)
+    zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
+
+    make clean || true
+    phpize84
+    ./configure --enable-type --with-php-config=php-config84
+    make
+    php84 -dextension=modules/type.so -m | grep -x type
+    php84 run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+    php_version=$(php-config84 --version | cut -d. -f1-2)
+    zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
+
+    make clean || true
+    phpize85
+    ./configure --enable-type --with-php-config=php-config85
+    make
+    php85 -dextension=modules/type.so -m | grep -x type
+    php85 run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+    php_version=$(php-config85 --version | cut -d. -f1-2)
+    zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
+
+    make clean || true
+    phpize86
+    ./configure --enable-type --with-php-config=php-config86
+    make
+    php86 -dextension=modules/type.so -m | grep -x type
+    php86 run-tests.php -d extension=$(pwd)/modules/type.so --show-diff --show-clean -q
+    php_version=$(php-config86 --version | cut -d. -f1-2)
+    zip -j "php_type-${tag}_php${php_version}-${arch_name}-linux-musl.zip" modules/type.so
 EOF
