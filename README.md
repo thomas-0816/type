@@ -1,4 +1,4 @@
-# Type Attribute Extension: native runtime type validation using PHP attributes
+# Type Attribute Extension: native runtime type validation for PHP 8.2+ using attributes
 
 This C extension adds runtime type validation to PHP for lists using attribute
 classes with native performance:

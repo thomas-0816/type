@@ -1,7 +1,7 @@
 {
     "name": "thomas-0816/type",
     "type": "php-ext",
-    "description": "Type Attribute Extension: native runtime type validation using PHP attributes, e.g. typed arrays",
+    "description": "Type Attribute Extension: native runtime type validation for PHP 8.2+ using attributes, e.g. typed arrays",
     "keywords": ["php", "type validation", "lists", "typed arrays"],
     "license": "MIT",
     "authors": [
