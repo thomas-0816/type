@@ -1,0 +1,16 @@
+// config.w32 for the type extension
+// Usage: configure --enable-type
+
+ARG_ENABLE("type", "whether to enable the Type extension", "yes");
+
+if (PHP_TYPE != "no") {
+	EXTENSION("type",
+		"type.c type_ast.c type_parser.c type_cache.c type_validate.c type_validate_util.c type_property.c type_temp.c type_simulate.c type_op_util.c type_op_ref.c type_op_write.c type_call.c",
+		null,
+		"/DZEND_ENABLE_STATIC_TSRMLS_CACHE=1");
+
+	// Match -march=x86-64-v3 from config.m4 on x64 builds.
+	if (TARGET_ARCH == "x64") {
+		ADD_FLAG("CFLAGS_TYPE", "/arch:AVX2");
+	}
+}

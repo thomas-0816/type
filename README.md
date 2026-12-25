@@ -7,7 +7,7 @@ classes with native performance:
 - `TypeReturn('string[]')` attribute, valid on functions and methods
 - `T[]`, a true PHP list (sequential integer keys `0..n-1` in order), not an
   associative array
-- Examples: `int[]`, `string[]`, `int[] | string[]`, `float[]`
+- Examples: `int[]`, `string[]`, `int[] | string[]`, `float[]`, `SomeClass[]`
 
 Type expressions are strings parsed into cached ASTs. PHP does not support
 list types natively: `array` accepts any shape, while `T[]` validates both the
@@ -103,9 +103,12 @@ Validated property writes include:
 
 - `$obj->prop = $value`
 - `$obj->prop =& $value`
-- `$obj->prop[] = $value`, `$obj->prop[$key][] = $value`
-- `$obj->prop += ...`, `$obj->prop .= ...`, and other compound assignments
-- `$obj->prop[$key] += ...`, `$obj->prop[$key]++`, etc.
+- `$obj->prop[] = $value`
+- `$obj->prop[$key][] = $value`
+- `$obj->prop += ...`
+- `$obj->prop .= ...`
+- `$obj->prop[$key] += ...`
+- `$obj->prop[$key]++`, etc.
 - Dynamic property names and private/protected properties
 
 When an array element is invalid, the `TypeError` reports the failing path,
