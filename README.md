@@ -1,7 +1,7 @@
 # type: runtime type validation using attributes for PHP
 
 This C extension adds runtime type validation to PHP for lists using attribute
-classes:
+classes with native performance:
 
 - `Type(foo: 'string[]')` attribute, valid on properties, parameters, functions, and methods
 - `TypeReturn('string[]')` attribute, valid on functions and methods
@@ -41,7 +41,7 @@ class Test {
 
     #[Type(foo: 'int[] | string[]', baz: 'float[]')]
     #[TypeReturn('string[] | Test[]')]
-    public function testArray(array $foo, array $baz): array {
+    public function testArray(array $foo, string $bar, array $baz): array {
         return $foo;
     }
 }
@@ -67,10 +67,9 @@ In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
 ## Type expression syntax
 
 - Primitives/aliases: `int`, `integer`, `float`, `double`, `string`, `bool`,
-  `boolean`, `array`, `non-empty-array` (array with at least one element),
-  `array-key-int` (non-packed array with integer-only keys),
-  `array-key-string` (array with string-only keys; empty array
-  allowed), `object`,
+  `boolean`, `array`, `non-empty-array`,
+  `array-key-int` (array with integer-only keys),
+  `array-key-string` (array with string-only keys), `object`,
   `callable`, `iterable`, `mixed`, `null`, `true`, `false`, `void`, `never`,
   `resource`, `scalar`, `numeric`, `positive-int`,
   `negative-int`, `positive-float`, `negative-float`, `finite-float` (float

@@ -1,0 +1,28 @@
+{
+    "name": "thomas-0816/type",
+    "type": "php-ext",
+    "description": "type: runtime type validation using attributes for PHP",
+    "keywords": ["php", "type validation", "lists"],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Thomas Bley"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "ext-pdo": "*"
+    },
+    "php-ext": {
+        "extension-name": "type",
+        "download-url-method": ["pre-packaged-binary", "composer-default"],
+        "priority": 90,
+        "configure-options": [
+            {
+                "name": "enable-type",
+                "needs-value": false,
+                "description": "whether to enable type support"
+            }
+        ]
+    }
+}
