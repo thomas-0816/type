@@ -1,0 +1,349 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  composer-validate:
+    name: "Validate using Composer"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+          tools: composer
+      - name: Validate
+        run: composer validate --strict
+      - name: Audit dependencies
+        run: composer audit
+  linux_macos:
+    name: Linux, MacOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-22.04-arm
+          - macos-15
+        php-version:
+          - 8.2
+          - 8.3
+          - 8.4
+          - 8.5
+          - 8.6
+        thread-safety:
+          - zts
+          - nts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup PHP ${{ matrix.php-version }} ${{ matrix.thread-safety }}
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+        env:
+          phpts: ${{ matrix.thread-safety }}
+      - name: Build & Test
+        run: |
+          phpize
+          ./configure --enable-type
+          make
+          php -d extension=$(pwd)/modules/type.so -m | grep -x type
+          NO_INTERACTION=1 TEST_PHP_ARGS="--show-diff --show-clean -q" make test
+          php -d extension=$(pwd)/modules/type.so test.php
+
+  windows:
+    name: Windows
+    runs-on: ${{ (matrix.php-version == '8.6' && 'windows-2025-vs2026') || 'windows-2022' }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version:
+          - 8.2
+          - 8.3
+          - 8.4
+          - 8.5
+          - 8.6
+        ts:
+          - nts
+          - ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build extension
+        uses: php/php-windows-builder/extension@227d3cb94e4fd9e9ab9459020df2394ee9a00eb4 # 1.10.0
+        with:
+          php-version: ${{ matrix.php-version }}
+          ts: ${{ matrix.ts }}
+          arch: x64
+          args: --enable-type
+          test-workers: 1
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+        env:
+          phpts: ${{ matrix.ts }}
+      - name: Test extension
+        shell: bash
+        run: |
+          cp ./build/*/x64/Release*/php_type.dll ./
+          php -dextension=$(pwd)/php_type.dll -m | grep -x type
+          php -dextension=$(pwd)/php_type.dll test.php
+
+  asan:
+    name: ASAN
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        thread-safety:
+          - nts
+          - zts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup PHP 8.6 with ASAN
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+        env:
+          asan: true
+          phpts: ${{ matrix.thread-safety }}
+      - name: Build and test type with ASAN
+        env:
+          CFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-sanitize=object-size -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
+          LDFLAGS: -fsanitize=address,undefined
+          ASAN_OPTIONS: verify_asan_link_order=0:detect_odr_violation=0:detect_leaks=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/lsan-suppressions.txt
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          NO_INTERACTION: 1
+        run: |
+          echo 'leak:CRYPTO_' > lsan-suppressions.txt
+          # Suppress known PHP core LSAN leaks.
+          echo 'leak:zm_globals_ctor_pgsql' >> lsan-suppressions.txt
+          echo 'leak:Balloc' >> lsan-suppressions.txt
+
+          phpize
+          ./configure --enable-type
+          make -j$(nproc)
+          php -d extension=$(pwd)/modules/type.so -m | grep -x type
+          TEST_PHP_ARGS="--show-diff --show-clean -q --asan -j$(nproc)" make test
+          php -d extension=$(pwd)/modules/type.so test.php
+
+  tsan:
+    name: TSAN
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: TSAN Tests
+        run: |
+          docker build --pull --no-cache -f Dockerfile.tsan -t type_tsan .
+          docker run --rm --security-opt seccomp=unconfined type_tsan
+
+  valgrind:
+    name: Valgrind
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        thread-safety:
+          - nts
+          - zts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+        env:
+          phpts: ${{ matrix.thread-safety }}
+      - name: Build & Test
+        run: |
+          sudo apt-get update && sudo apt-get install -y valgrind
+          phpize
+          ./configure --enable-type
+          make
+          php -d extension=$(pwd)/modules/type.so -m | grep -x type
+          NO_INTERACTION=1 REPORT_EXIT_STATUS=1 TEST_PHP_ARGS="--show-diff --show-clean -q -m -j$(nproc)" make test
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+      - name: Install clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy-20
+      - name: Build & Analyze
+        run: |
+          phpize
+          ./configure --enable-type
+          intercept-build-20 make -j$(nproc)
+          run-clang-tidy-20 -p . -quiet -j$(nproc)
+
+  intree:
+    name: InTree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build PHP with type in-tree
+        run: |
+          sudo apt-get update && sudo apt-get install -y build-essential autoconf libtool bison re2c pkg-config
+          git clone --depth=1 --branch=PHP-8.6 https://github.com/php/php-src.git
+          cd php-src/ext
+          git clone --depth=1 --branch=main https://github.com/thomas-0816/type.git
+          cd ..
+          ./buildconf --force
+          ./configure --disable-all --enable-zts --enable-cli --enable-pcntl --enable-type
+          make -j$(nproc)
+          sapi/cli/php -m | grep -x type
+          sapi/cli/php <<'EOF'
+              <?php
+              if (!extension_loaded('type')) throw new Exception('Error loading');
+              class T {
+                  #[Type('float[]')]
+                  public array $values = [];
+              }
+              $t = new T();
+              $t->values = [1, 2.5, 3];
+              if ($t->values !== [1, 2.5, 3]) throw new Exception('Error float list');
+              try {
+                  $t->values = ['bad'];
+                  throw new Exception('Expected TypeError');
+              } catch (TypeError $e) {
+              }
+              echo 'ok', PHP_EOL;
+          EOF
+          echo 'OK'
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          persona: pedantic
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # scan the checked out repository
+      security-events: write # upload Trivy results to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig,license
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: '1'
+          hide-progress: true
+          cache: 'false'
+      - name: Upload Trivy scan results to GitHub Security tab
+        # Still upload when the scan step fails due to findings; skip on cancellation.
+        if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-results.sarif
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the repository
+      security-events: write # upload CodeQL results to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: c-cpp
+          build-mode: none
+      - name: Analyze
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: "/language:c-cpp"
+
+  scorecard:
+    name: OpenSSF Scorecard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Scorecard only supports the default branch on push events.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read # read repository metadata
+      security-events: write # upload Scorecard SARIF results
+      id-token: write # publish results to the Scorecard API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - name: Upload results
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: results.sarif
+          category: scorecard

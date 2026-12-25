@@ -1,0 +1,70 @@
+# docker build --pull --no-cache -f Dockerfile.tsan -t type_tsan .
+# docker run --rm --security-opt seccomp=unconfined type_tsan
+#
+# ThreadSanitizer disables ASLR with personality(2) when the randomized
+# memory layout is incompatible (common with high-entropy ASLR, e.g.
+# Ubuntu 24.04's vm.mmap_rnd_bits=32). Docker's default seccomp profile
+# blocks that personality() call, which makes TSan abort with:
+#   ThreadSanitizer: CHECK failed: tsan_platform_linux.cpp:... ADDR_NO_RANDOMIZE
+# Hence the --security-opt seccomp=unconfined above. Alternatively lower the
+# host's ASLR entropy (sudo sysctl -w vm.mmap_rnd_bits=28) and drop the flag.
+
+FROM ubuntu:24.04
+HEALTHCHECK NONE
+
+ENV TERM="xterm-256color"
+ENV LC_ALL="C.UTF-8"
+
+ENV TSAN_OPTIONS="halt_on_error=1:exitcode=1:ignore_noninstrumented_modules=1"
+ENV USE_ZEND_ALLOC="0"
+ENV ZEND_DONT_UNLOAD_MODULES="1"
+ENV CC="clang"
+ENV EXTRA_CFLAGS="-O1 -fsanitize=thread -fno-omit-frame-pointer"
+
+SHELL ["/bin/bash", "-c"]
+
+# docker builder prune
+RUN <<EOF
+    set -euxo pipefail
+    apt-get -y update
+    apt-get -y --no-install-recommends install git apt-transport-https curl ca-certificates llvm clang libclang-rt-dev re2c bison autoconf unzip build-essential tzdata
+    ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
+EOF
+
+RUN <<EOF
+    set -euxo pipefail
+    git clone --depth=1 --branch=PHP-8.6 https://github.com/php/php-src.git /tmp/php-src
+    cd /tmp/php-src
+    # TSan's sigaction interceptor keeps its proxy installed whenever
+    # SA_SIGINFO is set, even when the handler is SIG_DFL. PHP's re-raise path
+    # sets sa_handler = SIG_DFL but leaves sa_flags untouched, so under TSan
+    # the re-raised SIGTERM is swallowed and shutdown warns that the handler
+    # was replaced. Clear sa_flags so the default disposition is really used.
+    sed -i 's/sa\.sa_handler = SIG_DFL;/sa.sa_handler = SIG_DFL;\n\t\t\tsa.sa_flags = 0;/' Zend/zend_signal.c
+    grep -q 'sa\.sa_flags = 0;' Zend/zend_signal.c
+    ./buildconf --force
+    ./configure --enable-debug --enable-zts --disable-all --enable-cli --disable-phpdbg --prefix=/tmp/php-tsan
+    make -j$(nproc)
+    make install
+EOF
+
+COPY ./ ./type
+
+RUN <<EOF
+    set -euxo pipefail
+    export PATH="/tmp/php-tsan/bin:$PATH"
+    cd type
+    make clean || true
+    phpize
+    ./configure --enable-type --with-php-config=/tmp/php-tsan/bin/php-config
+    make -j$(nproc)
+    make install
+EOF
+
+WORKDIR /type
+
+ENV PATH="/tmp/php-tsan/bin:${PATH}"
+ENV TEST_PHP_ARGS="-d extension=type.so"
+ENV NO_INTERACTION="1"
+ENV REPORT_EXIT_STATUS="1"
+CMD ["bash", "-c", "exec php run-tests.php --show-diff --show-clean -j$(nproc) -g PASS,FAIL,XFAIL,BORK,LEAK,XLEAK,SKIP"]
