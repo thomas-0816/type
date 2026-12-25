@@ -27,14 +27,11 @@ static inline void php_type_skipped_result_null(const zend_op *opline, zend_exec
 
 static inline zval *php_type_resolve_send_arg(zend_execute_data *execute_data, const zend_op *opline)
 {
-    if (!EX(call)) {
+    if (!EX(call) || opline->op2_type == IS_CONST) {
+        /* Named arguments are not placed in the call frame until the SEND
+         * handler runs; when rejecting before it, unwinding only sees the
+         * already-initialized positional arguments. */
         return NULL;
-    }
-    if (opline->op2_type == IS_CONST) {
-        zend_string *arg_name = Z_STR_P(RT_CONSTANT(opline, opline->op2));
-        uint32_t arg_num;
-        return zend_handle_named_arg(&EX(call), arg_name, &arg_num,
-            CACHE_ADDR(opline->result.num));
     }
     return ZEND_CALL_VAR(EX(call), opline->result.var);
 }

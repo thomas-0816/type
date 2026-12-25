@@ -389,6 +389,22 @@ static inline bool php_type_property_has_slot(const zend_property_info *prop_inf
     return true;
 }
 
+static inline bool php_type_ref_has_property_source(
+    zend_reference *ref,
+    const zend_property_info *prop_info)
+{
+    if (!ZEND_REF_HAS_TYPE_SOURCES(ref)) {
+        return false;
+    }
+    zend_property_info *source;
+    ZEND_REF_FOREACH_TYPE_SOURCES(ref, source) {
+        if (source == prop_info) {
+            return true;
+        }
+    } ZEND_REF_FOREACH_TYPE_SOURCES_END();
+    return false;
+}
+
 static inline void php_type_unwrap_property_slot(
     zend_object *object,
     zend_property_info *prop_info)
@@ -399,6 +415,10 @@ static inline void php_type_unwrap_property_slot(
     zval *slot = OBJ_PROP(object, prop_info->offset);
     if (!Z_ISREF_P(slot)) {
         return;
+    }
+    zend_reference *ref = Z_REF_P(slot);
+    if (php_type_ref_has_property_source(ref, prop_info)) {
+        ZEND_REF_DEL_TYPE_SOURCE(ref, prop_info);
     }
     zval copy;
     ZVAL_COPY_DEREF(&copy, slot);

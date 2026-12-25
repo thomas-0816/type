@@ -1,4 +1,5 @@
 #include "type_internal.h"
+#include "zend_closures.h"
 
 /* Function/method argument and return validation observer. */
 
@@ -62,6 +63,10 @@ static inline bool php_type_validate_argument_zval(
     php_type_compiled *compiled = php_type_get_compiled(expr);
     if (!compiled) {
         return false;
+    }
+
+    if (arg_index >= ZEND_CALL_NUM_ARGS(execute_data)) {
+        return true;
     }
 
     zval *arg = ZEND_CALL_ARG(execute_data, arg_index + 1);
