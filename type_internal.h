@@ -556,6 +556,13 @@ bool php_type_validate_property_assignment(
     const zend_op *opline,
     zval *value);
 
+/* Free temporary operands consumed by the original VM handler when a custom
+ * handler rejects the operation early or bypasses it. Call only on cold/error
+ * paths after updating any result slot the exception cleanup expects. */
+void php_type_free_skipped_operands(
+    const zend_op *opline,
+    zend_execute_data *execute_data);
+
 /* A user opcode handler that throws before the original handler runs must
  * leave the opcode result slot initialized: ZEND_HANDLE_EXCEPTION destroys
  * VAR/TMP results of the throwing opcode before unwinding. */

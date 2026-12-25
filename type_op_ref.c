@@ -63,6 +63,7 @@ int php_type_op_forbid_ref(zend_execute_data *execute_data)
             } else if (EG(exception)) {
                 php_temp_prop_remove(slot);
                 php_type_undef_result(opline, execute_data);
+                php_type_free_skipped_operands(opline, execute_data);
                 return ZEND_USER_OPCODE_CONTINUE;
             }
         }
@@ -74,6 +75,7 @@ int php_type_op_forbid_ref(zend_execute_data *execute_data)
         }
         if (EG(exception)) {
             php_type_undef_result(opline, execute_data);
+            php_type_free_skipped_operands(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         return ZEND_USER_OPCODE_DISPATCH;
@@ -102,6 +104,7 @@ int php_type_op_array_element(zend_execute_data *execute_data)
                 if (opline->opcode != ZEND_INIT_ARRAY) {
                     php_type_undef_result(opline, execute_data);
                 }
+                php_type_free_skipped_operands(opline, execute_data);
                 return ZEND_USER_OPCODE_CONTINUE;
             }
             return ZEND_USER_OPCODE_DISPATCH;
@@ -144,6 +147,7 @@ int php_type_op_fetch_obj_func_arg(zend_execute_data *execute_data)
     if (!rule) {
         if (EG(exception)) {
             php_type_undef_result(opline, execute_data);
+            php_type_free_skipped_operands(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         return ZEND_USER_OPCODE_DISPATCH;
@@ -198,6 +202,7 @@ int php_type_op_fetch_dim_func_arg(zend_execute_data *execute_data)
         php_temp_prop_remove(op1_slot);
     }
     ZVAL_NULL(result);
+    php_type_free_skipped_operands(opline, execute_data);
     execute_data->opline = opline + 1;
     return ZEND_USER_OPCODE_CONTINUE;
 }
@@ -226,6 +231,7 @@ int php_type_op_assign_obj_ref(zend_execute_data *execute_data)
     if (!rule) {
         if (EG(exception)) {
             php_type_undef_result(opline, execute_data);
+            php_type_free_skipped_operands(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         return ZEND_USER_OPCODE_DISPATCH;
@@ -233,6 +239,7 @@ int php_type_op_assign_obj_ref(zend_execute_data *execute_data)
 
     php_throw_property_reference_error(prop_info, rule->compiled);
     php_type_undef_result(opline, execute_data);
+    php_type_free_skipped_operands(opline, execute_data);
     return ZEND_USER_OPCODE_CONTINUE;
 }
 
@@ -262,6 +269,7 @@ int php_type_op_assign_ref(zend_execute_data *execute_data)
         }
         if (EG(exception)) {
             php_type_undef_result(opline, execute_data);
+            php_type_free_skipped_operands(opline, execute_data);
             return ZEND_USER_OPCODE_CONTINUE;
         }
         return ZEND_USER_OPCODE_DISPATCH;

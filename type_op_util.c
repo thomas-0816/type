@@ -45,3 +45,47 @@ bool php_type_validate_property_assignment(
     }
     return false;
 }
+
+/* -------------------------------------------------------------------------
+ * Skipped VM handler operand cleanup
+ * ------------------------------------------------------------------------- */
+
+static void php_type_free_operand(
+    uint8_t op_type,
+    znode_op node,
+    zend_execute_data *execute_data)
+{
+    if (op_type & (IS_TMP_VAR | IS_VAR)) {
+        zval_ptr_dtor_nogc(EX_VAR(node.var));
+    }
+}
+
+/* Intercepted opcodes' original handlers consume or free their temporary
+ * operands; assignment opcodes also have a following OP_DATA operand. */
+void php_type_free_skipped_operands(
+    const zend_op *opline,
+    zend_execute_data *execute_data)
+{
+    if (!opline) {
+        return;
+    }
+
+    php_type_free_operand(opline->op1_type, opline->op1, execute_data);
+    php_type_free_operand(opline->op2_type, opline->op2, execute_data);
+
+    switch (opline->opcode) {
+        case ZEND_ASSIGN_OBJ:
+        case ZEND_ASSIGN_OBJ_OP:
+        case ZEND_ASSIGN_DIM:
+        case ZEND_ASSIGN_DIM_OP:
+        case ZEND_ASSIGN_OBJ_REF:
+            if ((opline + 1)->opcode == ZEND_OP_DATA) {
+                php_type_free_operand(
+                    (opline + 1)->op1_type, (opline + 1)->op1, execute_data);
+            }
+            break;
+
+        default:
+            break;
+    }
+}
