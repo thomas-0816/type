@@ -52,6 +52,12 @@ function testArray(array $foo, array $baz): array {
 
 In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
 
+## Compatibility
+
+- PHP: PHP 8.2+ (NTS and ZTS)
+- OS: Linux, macOS 15+, Windows 2022+
+- CPU baseline: Intel/AMD with AVX2, Apple M1 or newer
+
 ## Install with PIE
 
 ```sh
