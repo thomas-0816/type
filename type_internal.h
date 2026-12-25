@@ -11,6 +11,24 @@
 #include "zend_smart_str.h"
 #include "zend_vm_opcodes.h"
 
+static zend_always_inline const char *php_type_zval_value_name(const zval *value)
+{
+#if PHP_VERSION_ID >= 80300
+    return zend_zval_value_name(value);
+#else
+    switch (Z_TYPE_P(value)) {
+        case IS_TRUE:
+            return "true";
+        case IS_FALSE:
+            return "false";
+        case IS_NULL:
+            return "null";
+        default:
+            return zend_zval_type_name(value);
+    }
+#endif
+}
+
 /* -------------------------------------------------------------------------
  * Module globals / caches
  * ------------------------------------------------------------------------- */
@@ -357,6 +375,7 @@ static inline bool php_type_property_has_slot(const zend_property_info *prop_inf
     if (!prop_info) {
         return false;
     }
+#if PHP_VERSION_ID >= 80400
     if (prop_info->flags & ZEND_ACC_VIRTUAL) {
         return false;
     }
@@ -366,6 +385,7 @@ static inline bool php_type_property_has_slot(const zend_property_info *prop_inf
     if (prop_info->offset == ZEND_VIRTUAL_PROPERTY_OFFSET) {
         return false;
     }
+#endif
     return true;
 }
 
@@ -559,6 +579,7 @@ int php_type_op_fetch_dim_func_arg(zend_execute_data *execute_data);
 int php_type_op_unary(zend_execute_data *execute_data);
 int php_type_op_unary_obj(zend_execute_data *execute_data);
 int php_type_op_clear_slot(zend_execute_data *execute_data);
+int php_type_op_do_call(zend_execute_data *execute_data);
 
 /* -------------------------------------------------------------------------
  * Function / method observer

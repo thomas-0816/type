@@ -39,7 +39,11 @@ static zend_class_entry *register_class_Type(void)
 	zend_class_entry ce, *class_entry;
 
 	INIT_CLASS_ENTRY(ce, "Type", class_Type_methods);
+#if PHP_VERSION_ID >= 80400
 	class_entry = zend_register_internal_class_with_flags(&ce, NULL, 0);
+#else
+	class_entry = zend_register_internal_class_ex(&ce, NULL);
+#endif
 
 	return class_entry;
 }
@@ -49,7 +53,11 @@ static zend_class_entry *register_class_TypeReturn(void)
 	zend_class_entry ce, *class_entry;
 
 	INIT_CLASS_ENTRY(ce, "TypeReturn", class_TypeReturn_methods);
+#if PHP_VERSION_ID >= 80400
 	class_entry = zend_register_internal_class_with_flags(&ce, NULL, 0);
+#else
+	class_entry = zend_register_internal_class_ex(&ce, NULL);
+#endif
 
 	return class_entry;
 }

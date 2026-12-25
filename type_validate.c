@@ -17,7 +17,7 @@ static inline void php_validate_ctx_set_leaf(php_validate_ctx *ctx, const zval *
 {
     if (!ctx->has_leaf || depth >= ctx->leaf_depth) {
         const char *name = Z_TYPE_P(value) == IS_REFERENCE
-            ? "reference" : zend_zval_value_name(value);
+            ? "reference" : php_type_zval_value_name(value);
         ctx->has_leaf = true;
         ctx->leaf_depth = depth;
         if (name) {

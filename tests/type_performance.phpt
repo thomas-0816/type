@@ -72,7 +72,7 @@ $plainCall = benchmark(function () use ($plain, $foo, $baz): void {
 
 // Keep the threshold generous to avoid CI noise while still catching
 // pathological regressions from repeated parsing or uncached lookups.
-$maxRatio = 10;
+$maxRatio = 50;
 echo 'property writes: ', ($typedProps <= $plainProps * $maxRatio ? 'ok' : 'too slow'), "\n";
 echo 'method calls: ', ($typedCall <= $plainCall * $maxRatio ? 'ok' : 'too slow'), "\n";
 

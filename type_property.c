@@ -79,7 +79,7 @@ void php_throw_property_type_error(
     const zval *value,
     php_validate_ctx *ctx)
 {
-    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : zend_zval_value_name(value);
+    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : php_type_zval_value_name(value);
     char prop_name[128];
     php_property_name(prop_info, prop_name, sizeof(prop_name));
 

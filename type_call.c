@@ -25,7 +25,7 @@ static void php_type_throw_argument_error(
     const zval *value,
     php_validate_ctx *ctx)
 {
-    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : zend_zval_value_name(value);
+    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : php_type_zval_value_name(value);
     const char *arg_name = "";
     if (arg_index < func->common.num_args && func->common.arg_info[arg_index].name) {
         arg_name = ZSTR_VAL(func->common.arg_info[arg_index].name);
@@ -113,11 +113,11 @@ static inline bool php_type_validate_argument_from_attr(
     return true;
 }
 
-static void php_type_validate_call_arguments(zend_execute_data *execute_data)
+static bool php_type_validate_call_arguments(zend_execute_data *call)
 {
-    zend_function *func = execute_data->func;
+    zend_function *func = call->func;
     if (!func || !func->common.attributes) {
-        return;
+        return true;
     }
 
     zend_class_entry *scope = func->common.scope;
@@ -139,7 +139,7 @@ static void php_type_validate_call_arguments(zend_execute_data *execute_data)
                         "Type attribute on %s() references unknown parameter $%s",
                         ZSTR_VAL(function_name), ZSTR_VAL(attr->args[i].name));
                     zend_string_release(function_name);
-                    return;
+                    return false;
                 }
             } else {
                 arg_index = (int)positional_index++;
@@ -148,7 +148,7 @@ static void php_type_validate_call_arguments(zend_execute_data *execute_data)
                         "Type attribute on %s() has too many positional type expressions",
                         ZSTR_VAL(function_name));
                     zend_string_release(function_name);
-                    return;
+                    return false;
                 }
             }
 
@@ -159,22 +159,22 @@ static void php_type_validate_call_arguments(zend_execute_data *execute_data)
                         ZSTR_VAL(function_name));
                 }
                 zend_string_release(function_name);
-                return;
+                return false;
             }
             if (Z_TYPE(val) != IS_STRING) {
                 zval_ptr_dtor(&val);
                 zend_throw_error(NULL, "Type attribute on %s() expects string type expressions",
                     ZSTR_VAL(function_name));
                 zend_string_release(function_name);
-                return;
+                return false;
             }
 
-            bool ok = php_type_validate_argument_zval(func, execute_data, function_name,
+            bool ok = php_type_validate_argument_zval(func, call, function_name,
                 (uint32_t)arg_index, Z_STR(val), scope);
             zval_ptr_dtor(&val);
             if (!ok) {
                 zend_string_release(function_name);
-                return;
+                return false;
             }
         }
     } ZEND_HASH_FOREACH_END();
@@ -189,14 +189,15 @@ static void php_type_validate_call_arguments(zend_execute_data *execute_data)
             continue;
         }
 
-        if (!php_type_validate_argument_from_attr(func, execute_data, function_name,
+        if (!php_type_validate_argument_from_attr(func, call, function_name,
                 arg_index, attr, scope)) {
             zend_string_release(function_name);
-            return;
+            return false;
         }
     } ZEND_HASH_FOREACH_END();
 
     zend_string_release(function_name);
+    return true;
 }
 
 static void php_type_throw_return_error(
@@ -205,7 +206,7 @@ static void php_type_throw_return_error(
     const zval *value,
     php_validate_ctx *ctx)
 {
-    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : zend_zval_value_name(value);
+    const char *leaf_name = ctx->has_leaf ? ctx->leaf_type : php_type_zval_value_name(value);
 
     if (ctx->has_leaf && ctx->path_len > 0) {
         zend_type_error(
@@ -289,13 +290,56 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
     }
 }
 
+static void php_type_abort_call(
+    zend_execute_data *execute_data,
+    const zend_op *opline,
+    zend_execute_data *call)
+{
+    uint32_t call_info = ZEND_CALL_INFO(call);
+
+    EX(call) = call->prev_execute_data;
+    zend_vm_stack_free_args(call);
+    if (UNEXPECTED(call_info & ZEND_CALL_HAS_EXTRA_NAMED_PARAMS)) {
+        zend_free_extra_named_params(call->extra_named_params);
+    }
+    if (UNEXPECTED(call_info & ZEND_CALL_RELEASE_THIS)) {
+        OBJ_RELEASE(Z_OBJ(call->This));
+    } else if (UNEXPECTED(call_info & ZEND_CALL_CLOSURE)) {
+        OBJ_RELEASE(ZEND_CLOSURE_OBJECT(call->func));
+    }
+
+    php_type_undef_result(opline, execute_data);
+    zend_vm_stack_free_call_frame(call);
+    execute_data->opline = opline + 1;
+}
+
+int php_type_op_do_call(zend_execute_data *execute_data)
+{
+    if (!TYPEG(caches_initialized)) {
+        return ZEND_USER_OPCODE_DISPATCH;
+    }
+
+    const zend_op *opline = execute_data->opline;
+    zend_execute_data *call = EX(call);
+    if (!call || !call->func || call->func->type != ZEND_USER_FUNCTION ||
+        !call->func->common.attributes) {
+        return ZEND_USER_OPCODE_DISPATCH;
+    }
+
+    if (php_type_validate_call_arguments(call)) {
+        return ZEND_USER_OPCODE_DISPATCH;
+    }
+
+    php_type_abort_call(execute_data, opline, call);
+    return ZEND_USER_OPCODE_CONTINUE;
+}
+
 static inline void php_type_observer_begin(zend_execute_data *execute_data)
 {
     if (!TYPEG(caches_initialized)) {
         return;
     }
     php_type_byref_cleanup_entered_call(execute_data);
-    php_type_validate_call_arguments(execute_data);
 }
 
 static inline void php_type_observer_end(zend_execute_data *execute_data, zval *retval)
@@ -333,10 +377,9 @@ zend_observer_fcall_handlers php_type_observer_init(zend_execute_data *execute_d
     bool needs_end = php_type_func_accepts_by_ref(func);
     if (func->type == ZEND_USER_FUNCTION && func->common.attributes) {
         ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-            if (zend_string_equals_literal_ci(attr->lcname, "type")) {
-                handlers.begin = php_type_observer_begin;
-            } else if (zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
+            if (zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
                 needs_end = true;
+                break;
             }
         } ZEND_HASH_FOREACH_END();
     }

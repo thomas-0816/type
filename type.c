@@ -82,6 +82,9 @@ PHP_MINIT_FUNCTION(type)
     zend_set_user_opcode_handler(ZEND_PRE_DEC_OBJ, php_type_op_unary_obj);
     zend_set_user_opcode_handler(ZEND_POST_INC_OBJ, php_type_op_unary_obj);
     zend_set_user_opcode_handler(ZEND_POST_DEC_OBJ, php_type_op_unary_obj);
+    zend_set_user_opcode_handler(ZEND_DO_FCALL, php_type_op_do_call);
+    zend_set_user_opcode_handler(ZEND_DO_UCALL, php_type_op_do_call);
+    zend_set_user_opcode_handler(ZEND_DO_FCALL_BY_NAME, php_type_op_do_call);
 
     zend_observer_fcall_register(php_type_observer_init);
 
