@@ -1,4 +1,4 @@
-# Type: native runtime type validation using PHP attributes
+# Type Attribute Extension: native runtime type validation using PHP attributes
 
 This C extension adds runtime type validation to PHP for lists using attribute
 classes with native performance:
@@ -53,7 +53,7 @@ function testArray(array $foo, array $baz): array {
 }
 ```
 
-Use `use Type;`, `use Param;`, and `use Returns;` (or fully qualified attributes such as `#[\Type(...)]`) in namespaces.
+In namespaces, use `use Type;` / `use Param;` / `use Returns;`, or reference the attribute fully qualified as `#[\Type(...)]`.
 
 ## Compatibility
 

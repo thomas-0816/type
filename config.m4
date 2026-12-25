@@ -2,7 +2,7 @@ dnl config.m4 for the type extension
 
 PHP_ARG_ENABLE([type],
   [whether to enable the Type extension],
-  [AS_HELP_STRING([--enable-type], [Enable the Type/Param/Returns attribute extension])],
+  [AS_HELP_STRING([--enable-type], [Enable the Type attribute extension])],
   [yes])
 
 if test "$PHP_TYPE" != "no"; then
