@@ -15,6 +15,17 @@ list structure and every element type.
 Values are validated, when properties are written, when functions or methods are called (arguments),
 when functions or methods return.
 
+## Install with PIE
+
+```sh
+# load automatically
+pie install thomas-0816/type
+
+# load on demand
+pie install --skip-enable-extension thomas-0816/type
+php -d extension=type some_script.php
+```
+
 ## Build
 
 ```sh
