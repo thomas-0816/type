@@ -37,33 +37,6 @@ static inline void php_validate_ctx_set_leaf_name(php_validate_ctx *ctx, const c
     }
 }
 
-static inline void php_validate_path_append_key(php_validate_ctx *ctx, zend_ulong index, zend_string *key)
-{
-    char part[96];
-    int len;
-
-    if (key) {
-        int key_len = (int)MIN(ZSTR_LEN(key), 40);
-        len = snprintf(part, sizeof(part), "[\"%.*s%s\"]",
-            key_len, ZSTR_VAL(key), ZSTR_LEN(key) > 40 ? "..." : "");
-    } else {
-        len = snprintf(part, sizeof(part), "[%ld]", (long)index);
-    }
-
-    if (len < 0) {
-        return;
-    }
-    if ((size_t)len >= sizeof(part)) {
-        len = (int)sizeof(part) - 1;
-    }
-
-    if (ctx->path_len + (uint32_t)len < sizeof(ctx->path)) {
-        memcpy(ctx->path + ctx->path_len, part, (size_t)len);
-        ctx->path_len += (uint32_t)len;
-        ctx->path[ctx->path_len] = '\0';
-    }
-}
-
 static zend_class_entry *php_type_resolve_class(zend_string *lcname, zend_class_entry *scope)
 {
     const char *name = ZSTR_VAL(lcname);
@@ -187,9 +160,12 @@ static bool php_type_match_node(
     const zval *value,
     zend_class_entry *scope,
     php_validate_ctx *ctx,
+    const php_validate_path *path,
+    php_validate_cache *cache,
     uint32_t depth)
 {
     if (Z_TYPE_P(value) == IS_REFERENCE) {
+        php_validate_path_render(ctx, path);
         php_validate_ctx_set_leaf(ctx, value, depth);
         return false;
     }
@@ -197,22 +173,29 @@ static bool php_type_match_node(
     switch (node->kind) {
         case PHP_TYPE_KIND_ARRAY: {
             if (Z_TYPE_P(value) != IS_ARRAY) {
+                php_validate_path_render(ctx, path);
                 php_validate_ctx_set_leaf(ctx, value, depth);
                 return false;
             }
 
-            uint32_t saved_path_len = ctx->path_len;
             HashTable *ht = Z_ARRVAL_P(value);
+            bool cacheable = GC_REFCOUNT(ht) > 1;
+            if (cacheable && php_validate_cache_contains(cache, ht, node)) {
+                return true;
+            }
 
-            if (!zend_array_is_list(ht)) {
+            if (!(HT_IS_PACKED(ht) && HT_IS_WITHOUT_HOLES(ht)) &&
+                zend_hash_num_elements(ht) != 0) {
                 zend_ulong expected_index = 0;
                 zend_ulong bad_index = 0;
                 zend_string *bad_key = NULL;
                 zend_string *key;
                 zend_ulong index;
+                bool is_list = true;
 
                 ZEND_HASH_FOREACH_KEY(ht, index, key) {
                     if (key != NULL || index != expected_index) {
+                        is_list = false;
                         bad_index = index;
                         bad_key = key;
                         break;
@@ -220,9 +203,11 @@ static bool php_type_match_node(
                     expected_index++;
                 } ZEND_HASH_FOREACH_END();
 
-                php_validate_path_append_key(ctx, bad_index, bad_key);
-                php_validate_ctx_set_leaf_name(ctx, "non-list array", depth);
-                return false;
+                if (!is_list) {
+                    php_validate_path_render_extra(ctx, path, bad_index, bad_key);
+                    php_validate_ctx_set_leaf_name(ctx, "non-list array", depth);
+                    return false;
+                }
             }
 
             zend_ulong index;
@@ -230,17 +215,16 @@ static bool php_type_match_node(
             zval *elem;
 
             ZEND_HASH_FOREACH_KEY_VAL(ht, index, key, elem) {
-                ctx->path_len = saved_path_len;
-                ctx->path[ctx->path_len] = '\0';
-                php_validate_path_append_key(ctx, index, key);
-
-                if (!php_type_match_node(node->child, elem, scope, ctx, depth + 1)) {
+                php_validate_path child_path = { path, index, key };
+                if (!php_type_match_node(node->child, elem, scope, ctx,
+                        &child_path, cache, depth + 1)) {
                     return false;
                 }
             } ZEND_HASH_FOREACH_END();
 
-            ctx->path_len = saved_path_len;
-            ctx->path[ctx->path_len] = '\0';
+            if (cacheable) {
+                php_validate_cache_insert(cache, ht, node);
+            }
             return true;
         }
 
@@ -251,7 +235,7 @@ static bool php_type_match_node(
             for (uint32_t i = 0; i < node->count; i++) {
                 php_validate_ctx trial = *ctx;
                 if (php_type_match_node(node->children[i], value, scope,
-                        &trial, depth)) {
+                        &trial, path, cache, depth)) {
                     return true;
                 }
                 if (EG(exception)) {
@@ -272,7 +256,7 @@ static bool php_type_match_node(
         case PHP_TYPE_KIND_INTERSECTION: {
             for (uint32_t i = 0; i < node->count; i++) {
                 if (!php_type_match_node(node->children[i], value, scope,
-                        ctx, depth)) {
+                        ctx, path, cache, depth)) {
                     return false;
                 }
             }
@@ -478,6 +462,7 @@ static bool php_type_match_node(
             break;
     }
 
+    php_validate_path_render(ctx, path);
     php_validate_ctx_set_leaf(ctx, value, depth);
     return false;
 }
@@ -491,9 +476,12 @@ bool php_type_validate_zval(
     php_validate_ctx_init(ctx);
 
     if (Z_TYPE_P(value) == IS_REFERENCE) {
+        php_validate_path_render(ctx, NULL);
         php_validate_ctx_set_leaf(ctx, value, 0);
         return false;
     }
 
-    return php_type_match_node(compiled->node, value, scope, ctx, 0);
+    php_validate_cache cache;
+    cache.count = 0;
+    return php_type_match_node(compiled->node, value, scope, ctx, NULL, &cache, 0);
 }

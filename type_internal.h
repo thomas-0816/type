@@ -108,6 +108,24 @@ typedef struct {
     char leaf_type[128];
 } php_validate_ctx;
 
+#define PHP_VALIDATE_CACHE_SIZE 16
+
+typedef struct _php_validate_path {
+    const struct _php_validate_path *parent;
+    zend_ulong index;
+    zend_string *key;
+} php_validate_path;
+
+typedef struct {
+    const HashTable *ht;
+    const php_type_node *node;
+} php_validate_cache_entry;
+
+typedef struct {
+    php_validate_cache_entry entries[PHP_VALIDATE_CACHE_SIZE];
+    uint32_t count;
+} php_validate_cache;
+
 /* -------------------------------------------------------------------------
  * Temporary property-write tracking
  * ------------------------------------------------------------------------- */
@@ -182,6 +200,23 @@ bool php_type_validate_zval(
     const zval *value,
     zend_class_entry *scope,
     php_validate_ctx *ctx);
+
+void php_validate_path_render(
+    php_validate_ctx *ctx,
+    const php_validate_path *path);
+void php_validate_path_render_extra(
+    php_validate_ctx *ctx,
+    const php_validate_path *path,
+    zend_ulong index,
+    zend_string *key);
+bool php_validate_cache_contains(
+    const php_validate_cache *cache,
+    const HashTable *ht,
+    const php_type_node *node);
+void php_validate_cache_insert(
+    php_validate_cache *cache,
+    const HashTable *ht,
+    const php_type_node *node);
 
 php_prop_rule *php_get_property_rule_miss(
     zend_property_info *prop_info,

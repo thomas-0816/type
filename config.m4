@@ -24,6 +24,6 @@ if test "$PHP_TYPE" != "no"; then
       ;;
   esac
 
-  PHP_NEW_EXTENSION(type, type.c type_ast.c type_parser.c type_cache.c type_validate.c type_property.c type_temp.c type_simulate.c type_op_util.c type_op_ref.c type_op_write.c type_call.c,
+  PHP_NEW_EXTENSION(type, type.c type_ast.c type_parser.c type_cache.c type_validate.c type_validate_util.c type_property.c type_temp.c type_simulate.c type_op_util.c type_op_ref.c type_op_write.c type_call.c,
       $ext_shared,, -DZEND_ENABLE_STATIC_TSRMLS_CACHE=1 $TYPE_ARCH_FLAGS -g0)
 fi
