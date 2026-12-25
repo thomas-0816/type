@@ -40,14 +40,14 @@ echo type_of($matrix->v[0][0]), ' ', type_of($matrix->v[1][0]), "\n";
 $matrix->v[] = [4, 5];
 echo $matrix->v[2][1], ':', type_of($matrix->v[2][1]), "\n";
 
-#[Type('float')]
+#[Param('float')]
 function acceptsFloat(mixed $x): string
 {
     return get_debug_type($x) . ':' . $x;
 }
 
-#[Type('float[]')]
-#[TypeReturn('float[]')]
+#[Param('float[]')]
+#[Returns('float[]')]
 function acceptsFloatList(mixed $a): array
 {
     return $a;

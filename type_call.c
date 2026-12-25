@@ -97,14 +97,14 @@ static inline bool php_type_validate_argument_from_attr(
         zval val;
         if (zend_get_attribute_value(&val, attr, i, scope) != SUCCESS) {
             if (!EG(exception)) {
-                zend_throw_error(NULL, "Could not evaluate Type attribute on %s()",
+                zend_throw_error(NULL, "Could not evaluate Param attribute on %s()",
                     ZSTR_VAL(function_name));
             }
             return false;
         }
         if (Z_TYPE(val) != IS_STRING) {
             zval_ptr_dtor(&val);
-            zend_throw_error(NULL, "Type attribute on %s() expects string type expressions",
+            zend_throw_error(NULL, "Param attribute on %s() expects string type expressions",
                 ZSTR_VAL(function_name));
             return false;
         }
@@ -129,7 +129,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
     zend_string *function_name = get_function_or_method_name(func);
 
     ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-        if (attr->offset != 0 || !zend_string_equals_literal_ci(attr->lcname, "type")) {
+        if (attr->offset != 0 || !zend_string_equals_literal_ci(attr->lcname, "param")) {
             continue;
         }
 
@@ -141,7 +141,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
                 arg_index = php_type_find_parameter_index(func, attr->args[i].name);
                 if (arg_index < 0) {
                     zend_throw_error(NULL,
-                        "Type attribute on %s() references unknown parameter $%s",
+                        "Param attribute on %s() references unknown parameter $%s",
                         ZSTR_VAL(function_name), ZSTR_VAL(attr->args[i].name));
                     zend_string_release(function_name);
                     return false;
@@ -150,7 +150,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
                 arg_index = (int)positional_index++;
                 if (arg_index >= (int)func->common.num_args) {
                     zend_throw_error(NULL,
-                        "Type attribute on %s() has too many positional type expressions",
+                        "Param attribute on %s() has too many positional type expressions",
                         ZSTR_VAL(function_name));
                     zend_string_release(function_name);
                     return false;
@@ -160,7 +160,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
             zval val;
             if (zend_get_attribute_value(&val, attr, i, scope) != SUCCESS) {
                 if (!EG(exception)) {
-                    zend_throw_error(NULL, "Could not evaluate Type attribute on %s()",
+                    zend_throw_error(NULL, "Could not evaluate Param attribute on %s()",
                         ZSTR_VAL(function_name));
                 }
                 zend_string_release(function_name);
@@ -168,7 +168,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
             }
             if (Z_TYPE(val) != IS_STRING) {
                 zval_ptr_dtor(&val);
-                zend_throw_error(NULL, "Type attribute on %s() expects string type expressions",
+                zend_throw_error(NULL, "Param attribute on %s() expects string type expressions",
                     ZSTR_VAL(function_name));
                 zend_string_release(function_name);
                 return false;
@@ -185,7 +185,7 @@ static bool php_type_validate_call_arguments(zend_execute_data *call)
     } ZEND_HASH_FOREACH_END();
 
     ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-        if (attr->offset == 0 || !zend_string_equals_literal_ci(attr->lcname, "type")) {
+        if (attr->offset == 0 || !zend_string_equals_literal_ci(attr->lcname, "param")) {
             continue;
         }
 
@@ -240,7 +240,7 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
     zend_string *function_name = NULL;
 
     ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-        if (attr->offset != 0 || !zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
+        if (attr->offset != 0 || !zend_string_equals_literal_ci(attr->lcname, "returns")) {
             continue;
         }
         if (!function_name) {
@@ -248,7 +248,7 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
         }
 
         if (attr->argc < 1) {
-            zend_throw_error(NULL, "TypeReturn attribute on %s() requires a type expression",
+            zend_throw_error(NULL, "Returns attribute on %s() requires a type expression",
                 ZSTR_VAL(function_name));
             zend_string_release(function_name);
             return;
@@ -258,7 +258,7 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
             zval val;
             if (zend_get_attribute_value(&val, attr, i, scope) != SUCCESS) {
                 if (!EG(exception)) {
-                    zend_throw_error(NULL, "Could not evaluate TypeReturn attribute on %s()",
+                    zend_throw_error(NULL, "Could not evaluate Returns attribute on %s()",
                         ZSTR_VAL(function_name));
                 }
                 zend_string_release(function_name);
@@ -266,7 +266,7 @@ static void php_type_validate_call_return(zend_execute_data *execute_data, zval 
             }
             if (Z_TYPE(val) != IS_STRING) {
                 zval_ptr_dtor(&val);
-                zend_throw_error(NULL, "TypeReturn attribute on %s() expects a string type expression",
+                zend_throw_error(NULL, "Returns attribute on %s() expects a string type expression",
                     ZSTR_VAL(function_name));
                 zend_string_release(function_name);
                 return;
@@ -382,7 +382,7 @@ zend_observer_fcall_handlers php_type_observer_init(zend_execute_data *execute_d
     bool needs_end = php_type_func_accepts_by_ref(func);
     if (func->type == ZEND_USER_FUNCTION && func->common.attributes) {
         ZEND_HASH_FOREACH_PTR(func->common.attributes, zend_attribute *attr) {
-            if (zend_string_equals_literal_ci(attr->lcname, "typereturn")) {
+            if (zend_string_equals_literal_ci(attr->lcname, "returns")) {
                 needs_end = true;
                 break;
             }

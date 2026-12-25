@@ -12,7 +12,8 @@ ZEND_DECLARE_MODULE_GLOBALS(type)
  * ------------------------------------------------------------------------- */
 
 static zend_class_entry *php_type_ce;
-static zend_class_entry *php_type_return_ce;
+static zend_class_entry *php_param_ce;
+static zend_class_entry *php_returns_ce;
 
 PHP_METHOD(Type, __construct)
 {
@@ -20,7 +21,13 @@ PHP_METHOD(Type, __construct)
     (void)execute_data;
 }
 
-PHP_METHOD(TypeReturn, __construct)
+PHP_METHOD(Param, __construct)
+{
+    (void)return_value;
+    (void)execute_data;
+}
+
+PHP_METHOD(Returns, __construct)
 {
     (void)return_value;
     (void)execute_data;
@@ -42,13 +49,17 @@ PHP_MINIT_FUNCTION(type)
     php_type_ce = register_class_Type();
     zend_internal_attribute_register(php_type_ce,
         ZEND_ATTRIBUTE_TARGET_PROPERTY |
+        ZEND_ATTRIBUTE_IS_REPEATABLE);
+
+    php_param_ce = register_class_Param();
+    zend_internal_attribute_register(php_param_ce,
         ZEND_ATTRIBUTE_TARGET_PARAMETER |
         ZEND_ATTRIBUTE_TARGET_FUNCTION |
         ZEND_ATTRIBUTE_TARGET_METHOD |
         ZEND_ATTRIBUTE_IS_REPEATABLE);
 
-    php_type_return_ce = register_class_TypeReturn();
-    zend_internal_attribute_register(php_type_return_ce,
+    php_returns_ce = register_class_Returns();
+    zend_internal_attribute_register(php_returns_ce,
         ZEND_ATTRIBUTE_TARGET_FUNCTION |
         ZEND_ATTRIBUTE_TARGET_METHOD |
         ZEND_ATTRIBUTE_IS_REPEATABLE);

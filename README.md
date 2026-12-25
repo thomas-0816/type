@@ -3,8 +3,9 @@
 This C extension adds runtime type validation to PHP for lists using attribute
 classes with native performance:
 
-- `Type(foo: 'string[]')` attribute, valid on properties, parameters, functions, and methods
-- `TypeReturn('string[]')` attribute, valid on functions and methods
+- `Type('string[]')` attribute, valid on properties
+- `Param(foo: 'string[]')` attribute, valid on parameters, functions, and methods
+- `Returns('string[]')` attribute, valid on functions and methods
 - `T[]`, a true PHP list (sequential integer keys `0..n-1` in order), not an
   associative array
 - Examples: `int[]`, `string[]`, `int[] | string[]`, `float[]`, `SomeClass[]`
@@ -27,8 +28,9 @@ class Test {
     #[Type('float[]')]
     public array $baz = [];
 
-    #[Type(foo: 'int[] | string[]', baz: 'float[]')]
-    #[TypeReturn('string[] | Test[]')]
+    #[Param(foo: 'int[] | string[]')]
+    #[Param(baz: 'float[]')]
+    #[Returns('string[] | Test[]')]
     public function testArray(array $foo, string $bar, array $baz): array {
         return $foo;
     }
@@ -40,17 +42,18 @@ $t->foo = ['a', 'b'];      // ok
 $t->foo = [1, 'a'];        // TypeError (not int[] and not string[])
 
 // Parameter-level attributes also work:
-function f(#[Type('int[] | string[]')] $x): void {}
+function f(#[Param('int[] | string[]')] $x): void {}
 
 // Function-level attributes with named or positional arguments:
-#[Type(foo: 'int[] | string[]', baz: 'float[]')]
-#[TypeReturn('string[] | Test[]')]
+#[Param(foo: 'int[] | string[]')]
+#[Param(baz: 'float[]')]
+#[Returns('string[] | Test[]')]
 function testArray(array $foo, array $baz): array {
     return [];
 }
 ```
 
-In a namespace, use `use Type;` / `use TypeReturn;` or `#[\Type(...)]`.
+Use `use Type;`, `use Param;`, and `use Returns;` (or fully qualified attributes such as `#[\Type(...)]`) in namespaces.
 
 ## Compatibility
 

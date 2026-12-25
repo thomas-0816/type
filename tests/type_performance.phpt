@@ -1,5 +1,5 @@
 --TEST--
-Type: performance comparison with and without Type/TypeReturn attributes
+Type: performance comparison with and without Type/Param/Returns attributes
 --EXTENSIONS--
 type
 --FILE--
@@ -12,8 +12,9 @@ class Test {
     #[Type('float[]')]
     public array $baz;
 
-    #[Type(foo: 'int[] | string[]', baz: 'float[]')]
-    #[TypeReturn('string[]')]
+    #[Param(foo: 'int[] | string[]')]
+    #[Param(baz: 'float[]')]
+    #[Returns('string[]')]
     public function testArray(array $foo, string $bar, array $baz): array {
         return [];
     }

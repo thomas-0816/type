@@ -1,5 +1,5 @@
 --TEST--
-Type and TypeReturn attributes on functions, methods, and parameters
+Param and Returns attributes on functions, methods, and parameters
 --EXTENSIONS--
 type
 --FILE--
@@ -7,61 +7,62 @@ type
 
 class Foo {}
 
-#[Type(foo: 'int | string', bar: 'string[]')]
-#[TypeReturn('string[]')]
+#[Param(foo: 'int | string')]
+#[Param(bar: 'string[]')]
+#[Returns('string[]')]
 function combine(mixed $foo, array $bar): array
 {
     return $bar;
 }
 
-#[Type('int', 'string[]')]
+#[Param('int', 'string[]')]
 function positional_types(mixed $a, mixed $b): void {}
 
 function parameter_attrs(
-    #[Type('int[] | string[]')] mixed $a,
-    #[Type('float')] mixed $b
+    #[Param('int[] | string[]')] mixed $a,
+    #[Param('float')] mixed $b
 ): void {}
 
-function param_default(#[Type('int')] mixed $a = null): void {}
+function param_default(#[Param('int')] mixed $a = null): void {}
 
 class MethodValidator
 {
-    #[Type(items: 'int[]')]
-    #[TypeReturn('string[]')]
+    #[Param(items: 'int[]')]
+    #[Returns('string[]')]
     public function stringify(array $items): array
     {
         return array_map(static fn (int $item): string => (string) $item, $items);
     }
 
-    #[Type('string[]')]
+    #[Param('string[]')]
     public static function acceptStrings(array $values): void {}
 
-    #[TypeReturn('string[]')]
+    #[Returns('string[]')]
     public function badReturn(): array
     {
         return [1];
     }
 }
 
-#[TypeReturn('string[] | Foo[]')]
+#[Returns('string[] | Foo[]')]
 function stringOrFoo(bool $foo): array
 {
     return $foo ? [new Foo] : ['a'];
 }
 
-#[TypeReturn('string[] | Foo[]')]
+#[Returns('string[] | Foo[]')]
 function invalidReturn(): array
 {
     return [new stdClass];
 }
 
-#[TypeReturn('?int')]
+#[Returns('?int')]
 function nullableReturn(mixed $value): mixed
 {
     return $value;
 }
 
-#[TypeReturn('void')]
+#[Returns('void')]
 function voidReturn(): void {}
 
 function expect_valid_call(string $label, callable $call): void
@@ -86,74 +87,74 @@ function expect_invalid_call(string $label, callable $call): void
     }
 }
 
-expect_valid_call('Type named attrs accepts int and string list', fn () => combine(1, ['a']));
-expect_valid_call('Type named attrs accepts string and empty list', fn () => combine('x', []));
-expect_valid_call('Type named attrs supports named call args', fn () => combine(bar: ['a'], foo: 'x'));
-expect_invalid_call('Type named attrs rejects float', fn () => combine(1.5, ['a']));
-expect_invalid_call('Type named attrs rejects invalid list', fn () => combine(1, [1]));
-expect_invalid_call('Type named attrs rejects associative list', fn () => combine(1, ['k' => 'a']));
+expect_valid_call('Param named attrs accepts int and string list', fn () => combine(1, ['a']));
+expect_valid_call('Param named attrs accepts string and empty list', fn () => combine('x', []));
+expect_valid_call('Param named attrs supports named call args', fn () => combine(bar: ['a'], foo: 'x'));
+expect_invalid_call('Param named attrs rejects float', fn () => combine(1.5, ['a']));
+expect_invalid_call('Param named attrs rejects invalid list', fn () => combine(1, [1]));
+expect_invalid_call('Param named attrs rejects associative list', fn () => combine(1, ['k' => 'a']));
 
-expect_valid_call('Type positional attrs accepts valid arguments', fn () => positional_types(1, ['a']));
-expect_invalid_call('Type positional attrs rejects first argument', fn () => positional_types('1', ['a']));
-expect_invalid_call('Type positional attrs rejects second argument', fn () => positional_types(1, [1]));
+expect_valid_call('Param positional attrs accepts valid arguments', fn () => positional_types(1, ['a']));
+expect_invalid_call('Param positional attrs rejects first argument', fn () => positional_types('1', ['a']));
+expect_invalid_call('Param positional attrs rejects second argument', fn () => positional_types(1, [1]));
 
-expect_valid_call('parameter Type accepts int list and float', fn () => parameter_attrs([1, 2], 1.5));
-expect_valid_call('parameter Type accepts string list and zero float', fn () => parameter_attrs(['a'], 0.0));
-expect_invalid_call('parameter Type rejects mixed list', fn () => parameter_attrs([1, 'a'], 1.5));
-expect_valid_call('parameter Type accepts int for float', fn () => parameter_attrs([1], 1));
-expect_invalid_call('parameter Type rejects scalar list arg', fn () => parameter_attrs('not-array', 1.5));
+expect_valid_call('parameter Param accepts int list and float', fn () => parameter_attrs([1, 2], 1.5));
+expect_valid_call('parameter Param accepts string list and zero float', fn () => parameter_attrs(['a'], 0.0));
+expect_invalid_call('parameter Param rejects mixed list', fn () => parameter_attrs([1, 'a'], 1.5));
+expect_valid_call('parameter Param accepts int for float', fn () => parameter_attrs([1], 1));
+expect_invalid_call('parameter Param rejects scalar list arg', fn () => parameter_attrs('not-array', 1.5));
 
-expect_valid_call('parameter Type default arg is accepted', fn () => param_default());
-expect_valid_call('parameter Type explicit valid arg', fn () => param_default(10));
-expect_invalid_call('parameter Type explicit invalid arg', fn () => param_default('10'));
+expect_valid_call('parameter Param default arg is accepted', fn () => param_default());
+expect_valid_call('parameter Param explicit valid arg', fn () => param_default(10));
+expect_invalid_call('parameter Param explicit invalid arg', fn () => param_default('10'));
 
 $validator = new MethodValidator;
-expect_valid_call('method Type and TypeReturn accept valid call', fn () => $validator->stringify([1, 2]));
-expect_invalid_call('method Type rejects invalid argument', fn () => $validator->stringify(['a']));
-expect_invalid_call('method TypeReturn rejects invalid return', fn () => $validator->badReturn());
-expect_valid_call('static method parameter Type accepts string list', fn () => MethodValidator::acceptStrings(['a', 'b']));
-expect_invalid_call('static method parameter Type rejects bad list', fn () => MethodValidator::acceptStrings(['a', 1]));
+expect_valid_call('method Param and Returns accept valid call', fn () => $validator->stringify([1, 2]));
+expect_invalid_call('method Param rejects invalid argument', fn () => $validator->stringify(['a']));
+expect_invalid_call('method Returns rejects invalid return', fn () => $validator->badReturn());
+expect_valid_call('static method parameter Param accepts string list', fn () => MethodValidator::acceptStrings(['a', 'b']));
+expect_invalid_call('static method parameter Param rejects bad list', fn () => MethodValidator::acceptStrings(['a', 1]));
 
-expect_valid_call('TypeReturn union accepts string list', fn () => stringOrFoo(false));
-expect_valid_call('TypeReturn union accepts class list', fn () => stringOrFoo(true));
-expect_invalid_call('TypeReturn union rejects invalid list', fn () => invalidReturn());
+expect_valid_call('Returns union accepts string list', fn () => stringOrFoo(false));
+expect_valid_call('Returns union accepts class list', fn () => stringOrFoo(true));
+expect_invalid_call('Returns union rejects invalid list', fn () => invalidReturn());
 
-expect_valid_call('TypeReturn nullable int accepts int', fn () => nullableReturn(5));
-expect_valid_call('TypeReturn nullable int accepts null', fn () => nullableReturn(null));
-expect_invalid_call('TypeReturn nullable int rejects string', fn () => nullableReturn('5'));
-expect_invalid_call('TypeReturn nullable int rejects float', fn () => nullableReturn(1.5));
+expect_valid_call('Returns nullable int accepts int', fn () => nullableReturn(5));
+expect_valid_call('Returns nullable int accepts null', fn () => nullableReturn(null));
+expect_invalid_call('Returns nullable int rejects string', fn () => nullableReturn('5'));
+expect_invalid_call('Returns nullable int rejects float', fn () => nullableReturn(1.5));
 
-expect_valid_call('TypeReturn void accepts void function', fn () => voidReturn());
+expect_valid_call('Returns void accepts void function', fn () => voidReturn());
 
 ?>
 --EXPECT--
-valid ok: Type named attrs accepts int and string list
-valid ok: Type named attrs accepts string and empty list
-valid ok: Type named attrs supports named call args
-invalid ok: Type named attrs rejects float
-invalid ok: Type named attrs rejects invalid list
-invalid ok: Type named attrs rejects associative list
-valid ok: Type positional attrs accepts valid arguments
-invalid ok: Type positional attrs rejects first argument
-invalid ok: Type positional attrs rejects second argument
-valid ok: parameter Type accepts int list and float
-valid ok: parameter Type accepts string list and zero float
-invalid ok: parameter Type rejects mixed list
-valid ok: parameter Type accepts int for float
-invalid ok: parameter Type rejects scalar list arg
-valid ok: parameter Type default arg is accepted
-valid ok: parameter Type explicit valid arg
-invalid ok: parameter Type explicit invalid arg
-valid ok: method Type and TypeReturn accept valid call
-invalid ok: method Type rejects invalid argument
-invalid ok: method TypeReturn rejects invalid return
-valid ok: static method parameter Type accepts string list
-invalid ok: static method parameter Type rejects bad list
-valid ok: TypeReturn union accepts string list
-valid ok: TypeReturn union accepts class list
-invalid ok: TypeReturn union rejects invalid list
-valid ok: TypeReturn nullable int accepts int
-valid ok: TypeReturn nullable int accepts null
-invalid ok: TypeReturn nullable int rejects string
-invalid ok: TypeReturn nullable int rejects float
-valid ok: TypeReturn void accepts void function
+valid ok: Param named attrs accepts int and string list
+valid ok: Param named attrs accepts string and empty list
+valid ok: Param named attrs supports named call args
+invalid ok: Param named attrs rejects float
+invalid ok: Param named attrs rejects invalid list
+invalid ok: Param named attrs rejects associative list
+valid ok: Param positional attrs accepts valid arguments
+invalid ok: Param positional attrs rejects first argument
+invalid ok: Param positional attrs rejects second argument
+valid ok: parameter Param accepts int list and float
+valid ok: parameter Param accepts string list and zero float
+invalid ok: parameter Param rejects mixed list
+valid ok: parameter Param accepts int for float
+invalid ok: parameter Param rejects scalar list arg
+valid ok: parameter Param default arg is accepted
+valid ok: parameter Param explicit valid arg
+invalid ok: parameter Param explicit invalid arg
+valid ok: method Param and Returns accept valid call
+invalid ok: method Param rejects invalid argument
+invalid ok: method Returns rejects invalid return
+valid ok: static method parameter Param accepts string list
+invalid ok: static method parameter Param rejects bad list
+valid ok: Returns union accepts string list
+valid ok: Returns union accepts class list
+invalid ok: Returns union rejects invalid list
+valid ok: Returns nullable int accepts int
+valid ok: Returns nullable int accepts null
+invalid ok: Returns nullable int rejects string
+invalid ok: Returns nullable int rejects float
+valid ok: Returns void accepts void function

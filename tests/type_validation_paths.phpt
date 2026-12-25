@@ -61,11 +61,11 @@ $badShared = ['x'];
 $box->matrix = [];
 echo failure(fn() => $box->matrix = [$badShared, $badShared, [1]]), "\n";
 
-function typedArgument(#[Type('int[][]')] array $value): void {}
+function typedArgument(#[Param('int[][]')] array $value): void {}
 echo failure(fn() => typedArgument([$goodRow, [0 => 1, 2 => 2]])), "\n";
 
 class ReturnRows {
-    #[TypeReturn('int[][]')]
+    #[Returns('int[][]')]
     public function rows(): array
     {
         return [[1], ['bad' => 2]];

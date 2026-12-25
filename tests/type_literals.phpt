@@ -77,8 +77,8 @@ expect_valid($mixed, 'mixed literal accepts null', null);
 expect_invalid($mixed, 'mixed literal rejects desc', 'desc');
 expect_invalid($mixed, 'mixed literal rejects float', 1.5);
 
-#[\Type('"asc"|"desc"')]
-#[\TypeReturn('"asc"|"desc"')]
+#[\Param('"asc"|"desc"')]
+#[\Returns('"asc"|"desc"')]
 function checkDirection(mixed $direction): mixed
 {
     return $direction;

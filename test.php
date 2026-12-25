@@ -11,16 +11,18 @@ class Test {
     #[Type('float[]')]
     public array $baz;
 
-    #[Type(foo: 'int[] | string[]', baz: 'float[]')]
-    #[TypeReturn('string[]')]
+    #[Param(foo: 'int[] | string[]')]
+    #[Param(baz: 'float[]')]
+    #[Returns('string[]')]
     public function testArray(array $foo, string $bar, array $baz): array {
         return [];
     }
 }
 
 
-#[Type(foo: 'int[] | string[]', baz: 'float[]')]
-#[TypeReturn('string[] | Test[]')]
+#[Param(foo: 'int[] | string[]')]
+#[Param(baz: 'float[]')]
+#[Returns('string[] | Test[]')]
 function testArray(array $foo, string $bar, array $baz): array {
     //var_dump($foo);
     return ['asd'];
@@ -53,8 +55,9 @@ class Test2 {
     #[Type('float[]')]
     public static array $baz;
 
-    #[Type(foo: 'int[] | string[]', baz: 'float[]')]
-    #[TypeReturn('string[]')]
+    #[Param(foo: 'int[] | string[]')]
+    #[Param(baz: 'float[]')]
+    #[Returns('string[]')]
     public static function testArray(array $foo, string $bar, array $baz): array {
         return [];
     }

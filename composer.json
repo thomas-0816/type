@@ -1,8 +1,8 @@
 {
     "name": "thomas-0816/type",
     "type": "php-ext",
-    "description": "type: native runtime type validation using PHP attributes",
-    "keywords": ["php", "type validation", "lists"],
+    "description": "type: native runtime type validation using PHP attributes, e.g. typed arrays",
+    "keywords": ["php", "type validation", "lists", "typed arrays"],
     "license": "MIT",
     "authors": [
         {
